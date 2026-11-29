@@ -1,12 +1,8 @@
 from __future__ import annotations
 
-import ctypes
 import os
-import shutil
-import subprocess
-from collections.abc import Callable
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 import pytest
 
@@ -14,8 +10,6 @@ from collector.buffer import Buffer
 from collector.config import BufferConfig, FanucFocasMachine, PartCounterConfig
 from collector.drivers.base import DriverConnectionError
 from collector.drivers.fanuc_focas import FanucFocasDriver
-
-HERE = Path(__file__).parent
 
 
 def test_buffer_keeps_messages_and_seq_across_restart(tmp_path: Path) -> None:
@@ -38,22 +32,6 @@ def test_buffer_keeps_messages_and_seq_across_restart(tmp_path: Path) -> None:
 
     lost = Buffer(str(tmp_path / "data" / "new-buffer.db"))  # the buffer file was lost and recreated
     assert lost.epoch != epoch and lost.next_seq("m07") == 1
-
-
-@pytest.fixture
-def fake_lib(tmp_path: Path) -> Callable[[str], int]:
-    """A freshly built fake Fwlib; returns a counter of calls per FOCAS function."""
-    compiler = shutil.which("gcc") or shutil.which("cc")
-    if compiler is None:
-        pytest.skip("C compiler not available")
-    lib_path = tmp_path / "libfakefwlib.so"
-    subprocess.run([compiler, "-shared", "-fPIC", "-o", str(lib_path), str(HERE / "fake_fwlib.c")], check=True)
-    lib = ctypes.CDLL(str(lib_path))
-    lib.fake_calls.restype = ctypes.c_int
-    lib.fake_calls.argtypes = [ctypes.c_char_p]
-    calls: Any = lambda name: int(lib.fake_calls(name.encode()))  # noqa: E731
-    calls.path = str(lib_path)
-    return cast(Callable[[str], int], calls)
 
 
 def test_focas_driver_reads_only_the_minimum_by_default(fake_lib: Any) -> None:
