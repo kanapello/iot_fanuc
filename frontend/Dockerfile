@@ -1,5 +1,5 @@
 # Build context: repository root (see deploy/docker-compose.yml).
-FROM node:22-alpine AS build
+FROM node:26-alpine AS build
 WORKDIR /app
 COPY frontend/package.json frontend/pnpm-lock.yaml ./
 # Optional secret "extra_ca": CA bundle for networks with a TLS-inspecting proxy.
