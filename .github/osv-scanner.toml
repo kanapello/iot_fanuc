@@ -1,0 +1,18 @@
+# Known vulnerabilities of the locked dependencies that do not concern this application, with the reason
+# (docs/security-ci-report.md). Each exception expires and the CI job fails again on that date:
+# check whether a fix reached our major version or whether the reason still holds.
+
+[[IgnoredVulns]]
+id = "GHSA-fgmj-fm8m-jvvx"  # CVE-2026-45249, echarts < 6.1.0, MEDIUM
+ignoreUntil = 2027-03-01
+reason = "XSS only in the tooltip of the Lines series without a tooltip.formatter; the frontend uses no Lines series. Fixed only in ECharts 6."
+
+[[IgnoredVulns]]
+id = "GHSA-337j-9hxr-rhxg"  # CVE-2026-53666, react-router 6.4-7.17, MEDIUM
+ignoreUntil = 2027-03-01
+reason = "Only Framework/Data mode with manual SSR hydration; the frontend uses declarative BrowserRouter without SSR. Fixed only in React Router 7.18."
+
+[[IgnoredVulns]]
+id = "GHSA-wrjc-x8rr-h8h6"  # CVE-2026-53669, react-router 6.0-7.17, MEDIUM
+ignoreUntil = 2027-03-01
+reason = "Open redirect through backslashes in <Link>/useNavigate targets taken from the attacker; every target here is a literal path built from ids or server-issued codes, and LoginPage checks next itself. Fixed only in React Router 7.18."
