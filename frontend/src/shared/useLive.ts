@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { getToken, type Live } from "../api/client";
+import { getToken, type Live, loginUrl } from "../api/client";
 
 /** Live machine states over WebSocket with automatic reconnect. */
 export function useLive(): { machines: Record<number, Live>; connected: boolean } {
@@ -28,7 +28,7 @@ export function useLive(): { machines: Record<number, Live>; connected: boolean 
       socket.onclose = (event) => {
         setConnected(false);
         if (event.code === 4401) {
-          window.location.assign(`/login?next=${encodeURIComponent(window.location.pathname)}`);
+          window.location.assign(loginUrl());
           return;
         }
         if (!closed.current) timer = window.setTimeout(connect, 2000);

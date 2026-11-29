@@ -16,6 +16,12 @@ export const getToken = () => localStorage.getItem(TOKEN_KEY);
 export const setToken = (token: string | null) =>
   token ? localStorage.setItem(TOKEN_KEY, token) : localStorage.removeItem(TOKEN_KEY);
 
+/** The sign-in page that comes back here afterwards: the path with its query (a link from Telegram
+ * such as /alarms?machine=3&at=... keeps the machine and the episode). A ?token= of a kiosk is not
+ * in the address any more: it is taken out when the page loads. LoginPage accepts only a path of this site. */
+export const loginUrl = () =>
+  `/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`;
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -36,8 +42,7 @@ export async function api<T>(path: string, options: { method?: string; body?: un
   });
   if (response.status === 401 && !path.startsWith("/auth/login")) {
     setToken(null);
-    const next = encodeURIComponent(window.location.pathname);
-    window.location.assign(`/login?next=${next}`);
+    if (window.location.pathname !== "/login") window.location.assign(loginUrl());
   }
   if (!response.ok) {
     const detail = await response.json().catch(() => null);
