@@ -25,10 +25,21 @@ function lastCycleMetric(cycle: LastCycle | null): { value: string; hint?: strin
   if (!cycle) return { value: "—" };
   const norm = cycle.norm_s != null ? formatDuration(cycle.norm_s) : "—";
   const kind = cycle.kind === "normal" ? "" : ` · ${t.operator.cycleKinds[cycle.kind]}`;
-  return { value: `${formatDuration(cycle.duration_s)} / ${norm}`, hint: `${t.operator.machining} ${formatDuration(cycle.machine_s)}${kind}` };
+  return {
+    value: `${formatDuration(cycle.duration_s)} / ${norm}`,
+    hint: `${t.operator.machining} ${formatDuration(cycle.machine_s)}${kind}`,
+  };
 }
 
-function ReasonPicker({ reasons, onPick, onClose }: { reasons: Reason[]; onPick: (id: number) => void; onClose?: () => void }) {
+function ReasonPicker({
+  reasons,
+  onPick,
+  onClose,
+}: {
+  reasons: Reason[];
+  onPick: (id: number) => void;
+  onClose?: () => void;
+}) {
   const [group, setGroup] = useState<Reason | null>(null);
   const items = group ? (group.children ?? []) : reasons;
   return (
@@ -97,7 +108,12 @@ function ScrapPanel({ machineId, program, onDone }: { machineId: number; program
       <div className="mb-2 text-2xl text-slate-300">{t.operator.scrapReason}</div>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {(reasons ?? []).map((reason) => (
-          <button key={reason.id} disabled={busy} className={`${bigButton} bg-rose-700 text-left`} onClick={() => save(reason.id)}>
+          <button
+            key={reason.id}
+            disabled={busy}
+            className={`${bigButton} bg-rose-700 text-left`}
+            onClick={() => save(reason.id)}
+          >
             {reason.name}
           </button>
         ))}
@@ -162,7 +178,9 @@ export function OperatorPage() {
   return (
     <div className="flex min-h-full flex-col gap-3 p-3 sm:gap-5 sm:p-5">
       {!connected && (
-        <div className="rounded-xl bg-amber-500 px-4 py-3 text-xl font-semibold text-black">{t.common.connectionLost}</div>
+        <div className="rounded-xl bg-amber-500 px-4 py-3 text-xl font-semibold text-black">
+          {t.common.connectionLost}
+        </div>
       )}
       <header className="flex items-baseline justify-between gap-4">
         <h1 className="text-2xl font-bold sm:text-4xl">{machine.name}</h1>
@@ -188,7 +206,11 @@ export function OperatorPage() {
         <section className="space-y-5 rounded-3xl bg-slate-800 p-6">
           <h2 className="text-3xl font-bold">{t.geometry.confirmCollision}</h2>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <button className={`${bigButton} min-h-[96px] bg-purple-700 text-white`} disabled={busy} onClick={markCollision}>
+            <button
+              className={`${bigButton} min-h-[96px] bg-purple-700 text-white`}
+              disabled={busy}
+              onClick={markCollision}
+            >
               {t.geometry.collisionYes}
             </button>
             <button className={`${bigButton} min-h-[96px] bg-slate-600 text-white`} onClick={() => setPanel("none")}>
@@ -197,7 +219,11 @@ export function OperatorPage() {
           </div>
         </section>
       ) : needsReason || panel === "reason" ? (
-        <ReasonPicker reasons={reasons ?? []} onPick={pickReason} onClose={needsReason ? undefined : () => setPanel("none")} />
+        <ReasonPicker
+          reasons={reasons ?? []}
+          onPick={pickReason}
+          onClose={needsReason ? undefined : () => setPanel("none")}
+        />
       ) : (
         <section className="grid grid-cols-2 gap-3 sm:gap-5 xl:grid-cols-4">
           <Metric label={t.operator.program} value={live.program ?? "—"} />
@@ -219,7 +245,10 @@ export function OperatorPage() {
         >
           {live.reason ? t.operator.changeReason : t.operator.setReason}
         </button>
-        <button className={`${bigButton} bg-rose-700 text-white`} onClick={() => setPanel(panel === "scrap" ? "none" : "scrap")}>
+        <button
+          className={`${bigButton} bg-rose-700 text-white`}
+          onClick={() => setPanel(panel === "scrap" ? "none" : "scrap")}
+        >
           {t.operator.scrap}
           {shift && shift.scrap_parts > 0 ? ` (${shift.scrap_parts})` : ""}
         </button>
@@ -231,7 +260,10 @@ export function OperatorPage() {
         >
           {live.setup_active ? t.operator.setupOff : t.operator.setupOn}
         </button>
-        <button className={`${bigButton} bg-purple-800 text-white`} onClick={() => setPanel(panel === "collision" ? "none" : "collision")}>
+        <button
+          className={`${bigButton} bg-purple-800 text-white`}
+          onClick={() => setPanel(panel === "collision" ? "none" : "collision")}
+        >
           {t.geometry.collision}
         </button>
       </footer>

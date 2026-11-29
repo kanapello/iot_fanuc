@@ -4,8 +4,10 @@ COMPOSE := docker compose --env-file .env -f deploy/docker-compose.yml $(COMPOSE
 PROFILES := --profile dev
 # Production on a cloud VM (ADR 0010, docs/runbooks/cloud-install.md)
 PROD := docker compose --env-file .env -f deploy/docker-compose.yml -f deploy/docker-compose.prod.yml $(COMPOSE_EXTRA)
+# End-to-end tests of the interface: the dev stack with 2 hours of history, own project and port (8090)
+E2E := docker compose --env-file .env -f deploy/docker-compose.yml -f deploy/docker-compose.e2e.yml $(COMPOSE_EXTRA) --profile dev
 
-.PHONY: up down clean logs ps migrate psql recalc test test-backend test-edge test-frontend lint format \
+.PHONY: up down clean logs ps migrate psql recalc test test-backend test-edge test-frontend lint format e2e \
 	env-prod prod-up prod-down prod-ps prod-logs prod-psql backup-now backup-list restore-check restore prod-drop-demo
 
 .env:
@@ -50,11 +52,19 @@ test-frontend:  ## no unit tests yet: type check only
 lint:
 	cd backend && uv run ruff check . && uv run ruff format --check . && uv run mypy app
 	cd edge && uv run ruff check . && uv run ruff format --check . && uv run mypy collector
-	cd frontend && pnpm install --frozen-lockfile && pnpm typecheck
+	cd frontend && pnpm install --frozen-lockfile && pnpm typecheck && pnpm lint
 
 format:
 	cd backend && uv run ruff format . && uv run ruff check --fix .
 	cd edge && uv run ruff format . && uv run ruff check --fix .
+	cd frontend && pnpm format
+
+e2e: .env  ## interface tests (Playwright, Chromium) on a fresh stack with 2 h of history; keep=1 leaves it running
+	$(E2E) up -d --build --remove-orphans
+	set -a; . ./.env; set +a; status=0; \
+	(cd frontend && pnpm install --frozen-lockfile && pnpm exec playwright install chromium \
+		&& E2E_BASE_URL=http://localhost:$${MM_E2E_PORT:-8090} pnpm e2e) || status=$$?; \
+	$(if $(keep),true,$(E2E) down -v --remove-orphans); exit $$status
 
 # ---------------------------------------------------------------- production
 

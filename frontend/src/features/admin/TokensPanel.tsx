@@ -17,7 +17,10 @@ interface DeviceToken {
 
 export function TokensPanel({ me }: { me: Me }) {
   const client = useQueryClient();
-  const { data: tokens } = useQuery({ queryKey: ["device-tokens"], queryFn: () => api<DeviceToken[]>("/device-tokens") });
+  const { data: tokens } = useQuery({
+    queryKey: ["device-tokens"],
+    queryFn: () => api<DeviceToken[]>("/device-tokens"),
+  });
   const { data: machines } = useQuery({ queryKey: ["machines"], queryFn: () => api<Machine[]>("/machines") });
   const areas = me.sites.flatMap((s) => s.areas.map((a) => ({ ...a, label: `${s.name} → ${a.name}` })));
   const [kind, setKind] = useState<"machine" | "area">("machine");
@@ -30,7 +33,10 @@ export function TokensPanel({ me }: { me: Me }) {
     setError("");
     try {
       const id = Number(target || (kind === "machine" ? machines?.[0]?.id : areas[0]?.id));
-      const body = { name: name || (kind === "machine" ? t.tokens.machine : t.tokens.area), [kind === "machine" ? "machine_id" : "area_id"]: id };
+      const body = {
+        name: name || (kind === "machine" ? t.tokens.machine : t.tokens.area),
+        [kind === "machine" ? "machine_id" : "area_id"]: id,
+      };
       const result = await api<{ token: string }>("/device-tokens", { method: "POST", body });
       const page = kind === "machine" ? `/operator/${id}` : `/dashboard/${id}`;
       setIssued(`${window.location.origin}${page}?token=${encodeURIComponent(result.token)}`);
@@ -52,8 +58,20 @@ export function TokensPanel({ me }: { me: Me }) {
       <div className="space-y-2 rounded-xl bg-slate-900 p-4">
         <h3 className="font-semibold">{t.tokens.issue}</h3>
         <div className="flex flex-wrap items-center gap-2">
-          <input className={inputClass} placeholder={t.tokens.name} value={name} onChange={(e) => setName(e.target.value)} />
-          <select className={inputClass} value={kind} onChange={(e) => { setKind(e.target.value as "machine" | "area"); setTarget(""); }}>
+          <input
+            className={inputClass}
+            placeholder={t.tokens.name}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+          <select
+            className={inputClass}
+            value={kind}
+            onChange={(e) => {
+              setKind(e.target.value as "machine" | "area");
+              setTarget("");
+            }}
+          >
             <option value="machine">{t.tokens.machine}</option>
             <option value="area">{t.tokens.area}</option>
           </select>
@@ -95,13 +113,20 @@ export function TokensPanel({ me }: { me: Me }) {
             {(tokens ?? []).map((token) => (
               <tr key={token.id} className={`border-t border-slate-800 ${token.revoked_at ? "opacity-50" : ""}`}>
                 <td className="px-2 py-1">{token.name}</td>
-                <td className="px-2 py-1">{token.machine_name ? `${t.tokens.machine}: ${token.machine_name}` : `${t.tokens.area}: ${token.area_name}`}</td>
+                <td className="px-2 py-1">
+                  {token.machine_name
+                    ? `${t.tokens.machine}: ${token.machine_name}`
+                    : `${t.tokens.area}: ${token.area_name}`}
+                </td>
                 <td className="px-2 py-1">{new Date(token.created_at).toLocaleString("ru-RU")}</td>
                 <td className="px-2 py-1 text-right">
                   {token.revoked_at ? (
                     <span className="text-slate-400">{t.tokens.revoked}</span>
                   ) : (
-                    <button className="rounded bg-slate-700 px-3 py-1 hover:bg-slate-600" onClick={() => revoke(token.id)}>
+                    <button
+                      className="rounded bg-slate-700 px-3 py-1 hover:bg-slate-600"
+                      onClick={() => revoke(token.id)}
+                    >
                       {t.tokens.revoke}
                     </button>
                   )}

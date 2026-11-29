@@ -16,6 +16,11 @@ export const getToken = () => localStorage.getItem(TOKEN_KEY);
 export const setToken = (token: string | null) =>
   token ? localStorage.setItem(TOKEN_KEY, token) : localStorage.removeItem(TOKEN_KEY);
 
+/** The sign-in page that comes back here afterwards: the path with its query (a link from Telegram
+ * such as /alarms?machine=3&at=... keeps the machine and the episode). A ?token= of a kiosk is not
+ * in the address any more: it is taken out when the page loads. LoginPage accepts only a path of this site. */
+export const loginUrl = () => `/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`;
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -36,8 +41,7 @@ export async function api<T>(path: string, options: { method?: string; body?: un
   });
   if (response.status === 401 && !path.startsWith("/auth/login")) {
     setToken(null);
-    const next = encodeURIComponent(window.location.pathname);
-    window.location.assign(`/login?next=${next}`);
+    if (window.location.pathname !== "/login") window.location.assign(loginUrl());
   }
   if (!response.ok) {
     const detail = await response.json().catch(() => null);
@@ -51,8 +55,7 @@ export const query = (params: Record<string, string | number | (string | number)
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
     if (value === undefined || value === null || value === "") continue;
-    if (Array.isArray(value)) value.forEach((v) => search.append(key, String(v)));
-    else search.append(key, String(value));
+    for (const item of Array.isArray(value) ? value : [value]) search.append(key, String(item));
   }
   return `?${search.toString()}`;
 };
@@ -232,7 +235,9 @@ export async function upload<T>(path: string, file: File): Promise<T> {
 
 /** Download a protected file: the browser cannot send the token with a plain link. */
 export async function download(path: string, filename: string): Promise<void> {
-  const response = await fetch(`/api/v1${path}`, { headers: getToken() ? { Authorization: `Bearer ${getToken()}` } : {} });
+  const response = await fetch(`/api/v1${path}`, {
+    headers: getToken() ? { Authorization: `Bearer ${getToken()}` } : {},
+  });
   if (!response.ok) throw new ApiError(response.status, response.statusText);
   const url = URL.createObjectURL(await response.blob());
   const link = document.createElement("a");
@@ -559,7 +564,14 @@ export interface Overview {
     change: number | null;
   };
   downtime: {
-    reasons: { reason_id: number; name: string; group_name: string | null; color: string | null; duration_s: number; count: number }[];
+    reasons: {
+      reason_id: number;
+      name: string;
+      group_name: string | null;
+      color: string | null;
+      duration_s: number;
+      count: number;
+    }[];
     other_reasons_s: number;
     unexplained: { total_s: number; by_state: Record<string, number> };
   };

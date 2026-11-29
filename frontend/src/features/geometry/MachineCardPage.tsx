@@ -103,12 +103,24 @@ function CollisionsCard({ machineId }: { machineId: number }) {
       <h3 className="font-semibold">{t.geometry.collisions}</h3>
       {!marks?.length && <p className="text-sm text-slate-400">{t.common.noData}</p>}
       {(marks ?? []).slice(0, 5).map((m) => (
-        <VoidableRow key={m.id} voidedAt={m.voided_at} voidReason={m.void_reason} prompt={t.geometry.voidMarkReason} path={`/collisions/${m.id}/void`} onError={setNotice}>
+        <VoidableRow
+          key={m.id}
+          voidedAt={m.voided_at}
+          voidReason={m.void_reason}
+          prompt={t.geometry.voidMarkReason}
+          path={`/collisions/${m.id}/void`}
+          onError={setNotice}
+        >
           {new Date(m.ts).toLocaleString("ru-RU")} · {m.comment ?? "—"} {m.operator ? `(${m.operator})` : ""}
         </VoidableRow>
       ))}
       <div className="flex flex-wrap gap-2">
-        <input className={`${input} min-w-0 flex-1`} placeholder={t.geometry.collisionComment} value={comment} onChange={(e) => setComment(e.target.value)} />
+        <input
+          className={`${input} min-w-0 flex-1`}
+          placeholder={t.geometry.collisionComment}
+          value={comment}
+          onChange={(e) => setComment(e.target.value)}
+        />
         <button className="rounded bg-purple-700 px-3 py-1 text-sm hover:bg-purple-600" onClick={mark}>
           {t.geometry.markCollision}
         </button>
@@ -150,14 +162,26 @@ function RepairsCard({ machineId }: { machineId: number }) {
       <h3 className="font-semibold">{t.geometry.repairs}</h3>
       {!repairs?.length && <p className="text-sm text-slate-400">{t.common.noData}</p>}
       {(repairs ?? []).slice(0, 5).map((r) => (
-        <VoidableRow key={r.id} voidedAt={r.voided_at} voidReason={r.void_reason} prompt={t.geometry.voidRepairReason} path={`/repairs/${r.id}/void`} onError={setError}>
+        <VoidableRow
+          key={r.id}
+          voidedAt={r.voided_at}
+          voidReason={r.void_reason}
+          prompt={t.geometry.voidRepairReason}
+          path={`/repairs/${r.id}/void`}
+          onError={setError}
+        >
           {formatDate(r.completed_at)} · {r.description} {r.engineer ? `(${r.engineer})` : ""}
         </VoidableRow>
       ))}
       {error && <p className="text-sm text-red-300">{error}</p>}
       <div className="flex flex-wrap gap-2">
         <input type="date" className={input} value={date} onChange={(e) => setDate(e.target.value)} />
-        <input className={`${input} min-w-0 flex-1`} placeholder={t.geometry.repairDescription} value={description} onChange={(e) => setDescription(e.target.value)} />
+        <input
+          className={`${input} min-w-0 flex-1`}
+          placeholder={t.geometry.repairDescription}
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+        />
         <button className="rounded bg-green-700 px-3 py-1 text-sm hover:bg-green-600" onClick={add}>
           {t.geometry.addRepair}
         </button>
@@ -171,7 +195,10 @@ export function MachineCardPage() {
   const { data: me } = useMe();
   const archive = canUseArchive(me);
   const { data: catalog } = useCatalog(archive);
-  const { data: machine, isError } = useQuery({ queryKey: ["machine", machineId], queryFn: () => api<Machine>(`/machines/${machineId}`) });
+  const { data: machine, isError } = useQuery({
+    queryKey: ["machine", machineId],
+    queryFn: () => api<Machine>(`/machines/${machineId}`),
+  });
   const tests = useQuery({
     queryKey: ["ballbar-tests", machineId],
     queryFn: () => api<BallbarTest[]>(`/machines/${machineId}/ballbar/tests`),
@@ -191,11 +218,15 @@ export function MachineCardPage() {
     <div className="space-y-4">
       <header className="flex flex-wrap items-center gap-3">
         <h1 className="text-2xl font-bold">{machine.name}</h1>
-        <span className="rounded px-2 py-0.5 text-sm font-semibold text-white" style={{ backgroundColor: stateColor(live?.state) }}>
+        <span
+          className="rounded px-2 py-0.5 text-sm font-semibold text-white"
+          style={{ backgroundColor: stateColor(live?.state) }}
+        >
           {stateLabel(live?.state)}
         </span>
         <span className="text-slate-400">
-          {machine.org_name} · {machine.site_name} · {machine.area_name ?? "—"} · {t.geometry.controller}: {machine.controller_type ?? "—"}
+          {machine.org_name} · {machine.site_name} · {machine.area_name ?? "—"} · {t.geometry.controller}:{" "}
+          {machine.controller_type ?? "—"}
         </span>
         <Link className="ml-auto text-sm text-sky-400 hover:underline" to={`/operator/${machine.id}`}>
           {t.operator.title}
@@ -217,40 +248,40 @@ export function MachineCardPage() {
           )}
         </div>
         <div className="overflow-x-auto">
-        <table className="w-full whitespace-nowrap text-sm">
-          <thead className="text-left text-slate-400">
-            <tr>
-              <th className="px-2 py-1">{t.geometry.date}</th>
-              <th className="px-2 py-1">{t.geometry.plane}</th>
-              <th className="px-2 py-1">R, мм</th>
-              <th className="px-2 py-1">F, мм/мин</th>
-              <th className="px-2 py-1">{t.geometry.arc}</th>
-              <th className="px-2 py-1">{t.geometry.engineer}</th>
-              <th className="px-2 py-1">{t.geometry.template}</th>
-              <th className="px-2 py-1">{t.geometry.results}</th>
-              <th className="px-2 py-1">{t.geometry.files}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {(tests.data ?? []).map((test) => (
-              <tr
-                key={test.id}
-                onClick={() => setSelected(test.id)}
-                className={`tabular cursor-pointer border-t border-slate-800 hover:bg-slate-800 ${test.id === current ? "bg-slate-800" : ""} ${test.voided_at ? "text-slate-500 line-through" : ""}`}
-              >
-                <td className="px-2 py-1">{new Date(test.performed_at).toLocaleDateString("ru-RU")}</td>
-                <td className="px-2 py-1">{test.plane}</td>
-                <td className="px-2 py-1">{formatNumber(test.radius_mm)}</td>
-                <td className="px-2 py-1">{formatNumber(test.feed_mm_min)}</td>
-                <td className="px-2 py-1">{test.arc_deg}°</td>
-                <td className="px-2 py-1">{test.engineer}</td>
-                <td className="px-2 py-1">{test.template ?? "—"}</td>
-                <td className="px-2 py-1">{test.results_count}</td>
-                <td className="px-2 py-1">{typeof test.files === "number" ? test.files : 0}</td>
+          <table className="w-full whitespace-nowrap text-sm">
+            <thead className="text-left text-slate-400">
+              <tr>
+                <th className="px-2 py-1">{t.geometry.date}</th>
+                <th className="px-2 py-1">{t.geometry.plane}</th>
+                <th className="px-2 py-1">R, мм</th>
+                <th className="px-2 py-1">F, мм/мин</th>
+                <th className="px-2 py-1">{t.geometry.arc}</th>
+                <th className="px-2 py-1">{t.geometry.engineer}</th>
+                <th className="px-2 py-1">{t.geometry.template}</th>
+                <th className="px-2 py-1">{t.geometry.results}</th>
+                <th className="px-2 py-1">{t.geometry.files}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {(tests.data ?? []).map((test) => (
+                <tr
+                  key={test.id}
+                  onClick={() => setSelected(test.id)}
+                  className={`tabular cursor-pointer border-t border-slate-800 hover:bg-slate-800 ${test.id === current ? "bg-slate-800" : ""} ${test.voided_at ? "text-slate-500 line-through" : ""}`}
+                >
+                  <td className="px-2 py-1">{new Date(test.performed_at).toLocaleDateString("ru-RU")}</td>
+                  <td className="px-2 py-1">{test.plane}</td>
+                  <td className="px-2 py-1">{formatNumber(test.radius_mm)}</td>
+                  <td className="px-2 py-1">{formatNumber(test.feed_mm_min)}</td>
+                  <td className="px-2 py-1">{test.arc_deg}°</td>
+                  <td className="px-2 py-1">{test.engineer}</td>
+                  <td className="px-2 py-1">{test.template ?? "—"}</td>
+                  <td className="px-2 py-1">{test.results_count}</td>
+                  <td className="px-2 py-1">{typeof test.files === "number" ? test.files : 0}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </div>
 
@@ -268,9 +299,16 @@ export function MachineCardPage() {
           }}
         />
       )}
-      {current !== null && !form && <TestDetail key={current} testId={current} catalog={catalog} editable onEdit={(test) => setForm({ initial: test })} />}
+      {current !== null && !form && (
+        <TestDetail
+          key={current}
+          testId={current}
+          catalog={catalog}
+          editable
+          onEdit={(test) => setForm({ initial: test })}
+        />
+      )}
       <TrendPanel machineId={machineId} catalog={catalog} />
     </div>
   );
 }
-

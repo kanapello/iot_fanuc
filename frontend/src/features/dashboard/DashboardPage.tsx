@@ -2,9 +2,9 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { api, type Live, type Machine } from "../../api/client";
 import { t } from "../../shared/i18n";
+import { useShellNode } from "../../shared/Shell";
 import { NodePicker, useMe, useNodeSelection } from "../../shared/session";
 import { formatDuration, percent, stateColor, stateLabel } from "../../shared/states";
-import { useShellNode } from "../../shared/Shell";
 import { useLive, useNow } from "../../shared/useLive";
 
 function Tile({ machine, live, now }: { machine: Machine; live: Live | undefined; now: number }) {
@@ -52,7 +52,9 @@ function Board({ siteId, areaId, header }: { siteId: number | null; areaId: numb
 
   const visible = (machines ?? []).filter((m) => (areaId ? m.area_id === areaId : !siteId || m.site_id === siteId));
   const groups = [
-    ...new Map(visible.map((m) => [`${m.site_id}:${m.area_id}`, { site: m.site_name, area: m.area_name ?? "" }])).entries(),
+    ...new Map(
+      visible.map((m) => [`${m.site_id}:${m.area_id}`, { site: m.site_name, area: m.area_name ?? "" }]),
+    ).entries(),
   ];
   const manySites = new Set(visible.map((m) => m.site_id)).size > 1;
 

@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import type { EChartsOption } from "echarts";
 import { useMemo, useState } from "react";
-import { api, query, type CycleStats, type CycleSummary } from "../../api/client";
+import { api, type CycleStats, type CycleSummary, query } from "../../api/client";
 import { Chart } from "../../shared/Chart";
 import { t } from "../../shared/i18n";
 import { formatDuration, percent } from "../../shared/states";
@@ -14,7 +14,11 @@ function histogramOption(bins: CycleStats["machine_hist"], color: string): EChar
   return {
     grid: { left: 40, right: 10, top: 10, bottom: 40 },
     tooltip: { trigger: "axis" },
-    xAxis: { type: "category", data: bins.map((b) => `${formatDuration(b.from)}–${formatDuration(b.to)}`), axisLabel: { rotate: 30 } },
+    xAxis: {
+      type: "category",
+      data: bins.map((b) => `${formatDuration(b.from)}–${formatDuration(b.to)}`),
+      axisLabel: { rotate: 30 },
+    },
     yAxis: { type: "value", minInterval: 1 },
     series: [{ type: "bar", data: bins.map((b) => b.count), itemStyle: { color } }],
   };
@@ -58,8 +62,9 @@ function Detail({ row }: { row: CycleStats }) {
   return (
     <div className="space-y-3">
       <p className="text-sm text-slate-400">
-        {t.cycles.threshold}: {formatDuration(row.threshold_s)} ({row.threshold_auto ? t.cycles.auto : t.cycles.machineSetting}) ·{" "}
-        {t.cycles.excluded}: {t.cycles.setup} {row.setup}, {t.cycles.incomplete} {row.incomplete}
+        {t.cycles.threshold}: {formatDuration(row.threshold_s)} (
+        {row.threshold_auto ? t.cycles.auto : t.cycles.machineSetting}) · {t.cycles.excluded}: {t.cycles.setup}{" "}
+        {row.setup}, {t.cycles.incomplete} {row.incomplete}
       </p>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <div>
@@ -68,12 +73,19 @@ function Detail({ row }: { row: CycleStats }) {
         </div>
         <div>
           <h4 className="text-sm font-semibold text-slate-300">{t.cycles.loadHist}</h4>
-          {row.load_hist.length ? <Chart option={loadOption} height={200} /> : <p className="text-slate-400">{t.common.noData}</p>}
+          {row.load_hist.length ? (
+            <Chart option={loadOption} height={200} />
+          ) : (
+            <p className="text-slate-400">{t.common.noData}</p>
+          )}
         </div>
       </div>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <SummaryTable title={t.cycles.byShift} rows={row.by_shift.map((s) => ({ ...s, label: shiftLabel(s) }))} />
-        <SummaryTable title={t.cycles.byDay} rows={row.by_day.map((d) => ({ ...d, label: new Date(d.day).toLocaleDateString("ru-RU") }))} />
+        <SummaryTable
+          title={t.cycles.byDay}
+          rows={row.by_day.map((d) => ({ ...d, label: new Date(d.day).toLocaleDateString("ru-RU") }))}
+        />
       </div>
     </div>
   );
@@ -91,7 +103,8 @@ export function CyclesCard({ siteId, areaId }: { siteId: number | null; areaId: 
     enabled: siteId !== null,
     refetchInterval: 60_000,
   });
-  const tab = (active: boolean) => `rounded px-3 py-1 text-sm ${active ? "bg-slate-700 text-white" : "text-slate-300 hover:bg-slate-800"}`;
+  const tab = (active: boolean) =>
+    `rounded px-3 py-1 text-sm ${active ? "bg-slate-700 text-white" : "text-slate-300 hover:bg-slate-800"}`;
   return (
     <section className="space-y-3 rounded-xl bg-slate-900 p-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -153,7 +166,9 @@ function CycleRow({ row, open, onToggle }: { row: CycleStats; open: boolean; onT
         <td className="px-2 py-1 text-right">
           {seconds(row.norm_per_part_s)} / {seconds(row.machine_per_part_median_s)}
         </td>
-        <td className={`px-2 py-1 text-right font-semibold ${slow ? "text-amber-300" : ""}`}>{percent(row.vs_norm, 0)}</td>
+        <td className={`px-2 py-1 text-right font-semibold ${slow ? "text-amber-300" : ""}`}>
+          {percent(row.vs_norm, 0)}
+        </td>
       </tr>
       {open && (
         <tr className="bg-slate-950/40">

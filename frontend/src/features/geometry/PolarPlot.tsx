@@ -26,12 +26,31 @@ export function PolarPlot({ testId }: { testId: number }) {
     const nominal = Array.from({ length: 361 }, (_, a) => [0, a]);
     return {
       legend: { top: 0, data: (traces ?? []).map((tr) => directionLabel(tr.direction)) },
-      tooltip: { trigger: "item", formatter: (p: any) => `${p.seriesName}: ${p.value[1].toFixed(1)}° · ${p.value[0].toFixed(2)} µm` },
+      tooltip: {
+        trigger: "item",
+        formatter: (p: any) => `${p.seriesName}: ${p.value[1].toFixed(1)}° · ${p.value[0].toFixed(2)} µm`,
+      },
       polar: { radius: "78%" },
-      angleAxis: { type: "value", min: 0, max: 360, startAngle: 0, clockwise: false, interval: 45, axisLabel: { formatter: "{value}°" } },
+      angleAxis: {
+        type: "value",
+        min: 0,
+        max: 360,
+        startAngle: 0,
+        clockwise: false,
+        interval: 45,
+        axisLabel: { formatter: "{value}°" },
+      },
       radiusAxis: { min: -span, max: span, axisLabel: { formatter: (v: number) => `${v.toFixed(1)}` }, name: "µm" },
       series: [
-        { name: "0", type: "line", coordinateSystem: "polar", data: nominal, showSymbol: false, lineStyle: { type: "dashed", color: "#64748b", width: 1 }, silent: true },
+        {
+          name: "0",
+          type: "line",
+          coordinateSystem: "polar",
+          data: nominal,
+          showSymbol: false,
+          lineStyle: { type: "dashed", color: "#64748b", width: 1 },
+          silent: true,
+        },
         ...(traces ?? []).map((tr) => ({
           name: directionLabel(tr.direction),
           type: "line" as const,

@@ -27,7 +27,15 @@ interface User {
 const ORG_ROLES = ["operator", "master", "engineer", "admin"];
 const button = "rounded bg-slate-700 px-3 py-1 text-sm hover:bg-slate-600";
 
-function RoleForm({ me, onSubmit, submitLabel }: { me: Me; onSubmit: (role: string, node: NodeValue) => void; submitLabel: string }) {
+function RoleForm({
+  me,
+  onSubmit,
+  submitLabel,
+}: {
+  me: Me;
+  onSubmit: (role: string, node: NodeValue) => void;
+  submitLabel: string;
+}) {
   const [role, setRole] = useState("operator");
   const [node, setNode] = useState<NodeValue>(firstNode(me, false));
   const roles = me.superadmin ? [...ORG_ROLES, "service"] : ORG_ROLES;
@@ -77,9 +85,25 @@ export function UsersPanel({ me }: { me: Me }) {
       <div className="space-y-2 rounded-xl bg-slate-900 p-4">
         <h3 className="font-semibold">{t.users.create}</h3>
         <div className="flex flex-wrap items-center gap-2">
-          <input className={inputClass} placeholder={t.users.login} value={draft.login} onChange={(e) => setDraft({ ...draft, login: e.target.value })} />
-          <input className={inputClass} placeholder={t.users.password} type="password" value={draft.password} onChange={(e) => setDraft({ ...draft, password: e.target.value })} />
-          <input className={inputClass} placeholder={t.users.fullName} value={draft.full_name} onChange={(e) => setDraft({ ...draft, full_name: e.target.value })} />
+          <input
+            className={inputClass}
+            placeholder={t.users.login}
+            value={draft.login}
+            onChange={(e) => setDraft({ ...draft, login: e.target.value })}
+          />
+          <input
+            className={inputClass}
+            placeholder={t.users.password}
+            type="password"
+            value={draft.password}
+            onChange={(e) => setDraft({ ...draft, password: e.target.value })}
+          />
+          <input
+            className={inputClass}
+            placeholder={t.users.fullName}
+            value={draft.full_name}
+            onChange={(e) => setDraft({ ...draft, full_name: e.target.value })}
+          />
           <RoleForm
             me={me}
             submitLabel={t.users.create}
@@ -118,7 +142,10 @@ export function UsersPanel({ me }: { me: Me }) {
                       {user.manageable && (
                         <button
                           className="text-xs text-red-300 hover:underline"
-                          onClick={() => window.confirm(t.users.confirmRemoveRole) && run(() => api(`/memberships/${m.id}`, { method: "DELETE" }))}
+                          onClick={() =>
+                            window.confirm(t.users.confirmRemoveRole) &&
+                            run(() => api(`/memberships/${m.id}`, { method: "DELETE" }))
+                          }
                         >
                           {t.users.removeRole}
                         </button>
@@ -129,13 +156,17 @@ export function UsersPanel({ me }: { me: Me }) {
                     <RoleForm
                       me={me}
                       submitLabel={t.users.addRole}
-                      onSubmit={(role, node) => run(() => api(`/users/${user.id}/memberships`, { method: "POST", body: { role, ...node } }))}
+                      onSubmit={(role, node) =>
+                        run(() => api(`/users/${user.id}/memberships`, { method: "POST", body: { role, ...node } }))
+                      }
                     />
                   )}
                 </td>
                 <td className="whitespace-nowrap px-2 py-2 text-right">
                   {!user.is_superadmin && !user.manageable && (
-                    <span className="block max-w-xs whitespace-normal text-left text-xs text-slate-400">{t.users.notManageable}</span>
+                    <span className="block max-w-xs whitespace-normal text-left text-xs text-slate-400">
+                      {t.users.notManageable}
+                    </span>
                   )}
                   {!user.is_superadmin && user.manageable && (
                     <span className="space-x-2">
@@ -148,7 +179,12 @@ export function UsersPanel({ me }: { me: Me }) {
                       >
                         {t.users.setPassword}
                       </button>
-                      <button className={button} onClick={() => run(() => api(`/users/${user.id}`, { method: "PUT", body: { is_active: !user.is_active } }))}>
+                      <button
+                        className={button}
+                        onClick={() =>
+                          run(() => api(`/users/${user.id}`, { method: "PUT", body: { is_active: !user.is_active } }))
+                        }
+                      >
                         {user.is_active ? t.users.deactivate : t.users.activate}
                       </button>
                     </span>

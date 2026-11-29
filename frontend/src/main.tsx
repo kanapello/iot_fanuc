@@ -17,8 +17,8 @@ import { RepairsPage } from "./features/repairs/RepairsPage";
 import { ServicePage } from "./features/service/ServicePage";
 import "./index.css";
 import { t } from "./shared/i18n";
-import { useMe } from "./shared/session";
 import { Shell } from "./shared/Shell";
+import { useMe } from "./shared/session";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } });
 

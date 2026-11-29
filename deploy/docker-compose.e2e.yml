@@ -1,0 +1,23 @@
+# End-to-end tests of the interface (make e2e): the dev stack with 2 hours of simulated history instead
+# of 21 days, under its own project name (own volumes) and on its own port, so a running `make up`
+# is not touched. Used on top of docker-compose.yml with the profile "dev".
+name: machine-monitor-e2e
+
+services:
+  api:
+    environment:
+      MM_DEMO_DATA: "true"  # demo accounts and kiosk tokens the tests sign in with
+  worker:
+    environment:
+      MM_DEMO_DATA: "true"
+  web:
+    ports: !override
+      - "${MM_E2E_PORT:-8090}:80"
+  simulator-a:
+    command: ["python", "-m", "collector.main", "--config", "/app/config.e2e.a.yaml"]
+    volumes:
+      - ../edge/config.e2e.a.yaml:/app/config.e2e.a.yaml:ro
+  simulator-b:
+    command: ["python", "-m", "collector.main", "--config", "/app/config.e2e.b.yaml"]
+    volumes:
+      - ../edge/config.e2e.b.yaml:/app/config.e2e.b.yaml:ro

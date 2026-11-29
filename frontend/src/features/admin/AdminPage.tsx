@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { api, query, type Machine, type Me } from "../../api/client";
+import { api, type Machine, type Me, query } from "../../api/client";
 import { t } from "../../shared/i18n";
 import { useMe } from "../../shared/session";
 import { firstNode, inputClass, NodeForm, type NodeValue } from "./NodeForm";
@@ -35,7 +35,10 @@ const c = t.admin.col;
 
 function buildTabs(me: Me, node: NodeValue, rows: { reasons: Row[]; machines: Machine[] }): Tab[] {
   const site = me.sites.find((s) => s.id === node.site_id);
-  const areaOptions = [{ value: null, label: "—" }, ...(site?.areas ?? []).map((a) => ({ value: a.id, label: a.name }))];
+  const areaOptions = [
+    { value: null, label: "—" },
+    ...(site?.areas ?? []).map((a) => ({ value: a.id, label: a.name })),
+  ];
   const groupOptions = [
     { value: null, label: "— (группа)" },
     ...rows.reasons.filter((r) => r.parent_id === null).map((r) => ({ value: r.id, label: r.name })),
@@ -130,7 +133,14 @@ function buildTabs(me: Me, node: NodeValue, rows: { reasons: Row[]; machines: Ma
         resource: "shift-templates",
         node: "orgOrSite",
         canCreate: isAdmin,
-        blank: { name: "", start_time: "08:00:00", end_time: "20:00:00", days_of_week: [1, 2, 3, 4, 5, 6, 7], planned_breaks: [], is_active: true },
+        blank: {
+          name: "",
+          start_time: "08:00:00",
+          end_time: "20:00:00",
+          days_of_week: [1, 2, 3, 4, 5, 6, 7],
+          planned_breaks: [],
+          is_active: true,
+        },
         columns: [
           { key: "name", label: c.name, type: "text" },
           { key: "start_time", label: c.start, type: "text" },
@@ -146,7 +156,15 @@ function buildTabs(me: Me, node: NodeValue, rows: { reasons: Row[]; machines: Ma
         resource: "downtime-reasons",
         node: "orgOrSite",
         canCreate: isAdmin,
-        blank: { parent_id: null, code: "", name: "", category: "unplanned", color: "#64748b", sort_order: 0, is_active: true },
+        blank: {
+          parent_id: null,
+          code: "",
+          name: "",
+          category: "unplanned",
+          color: "#64748b",
+          sort_order: 0,
+          is_active: true,
+        },
         columns: [
           { key: "parent_id", label: c.parent, type: "select", options: groupOptions },
           { key: "code", label: c.code, type: "text" },
@@ -193,7 +211,17 @@ function buildTabs(me: Me, node: NodeValue, rows: { reasons: Row[]; machines: Ma
 
 const c_auto = t.admin.col.auto;
 
-function Cell({ column, value, editing, onChange }: { column: Column; value: any; editing: boolean; onChange: (v: any) => void }) {
+function Cell({
+  column,
+  value,
+  editing,
+  onChange,
+}: {
+  column: Column;
+  value: any;
+  editing: boolean;
+  onChange: (v: any) => void;
+}) {
   if (!editing || column.type === "readonly") {
     if (column.type === "bool") return <>{value ? t.common.yes : t.common.no}</>;
     if (column.type === "select") return <>{column.options?.find((o) => o.value === value)?.label ?? value ?? "—"}</>;
@@ -210,7 +238,15 @@ function Cell({ column, value, editing, onChange }: { column: Column; value: any
     }
     return <>{value ?? "—"}</>;
   }
-  if (column.type === "bool") return <input type="checkbox" className="h-5 w-5" checked={Boolean(value)} onChange={(e) => onChange(e.target.checked)} />;
+  if (column.type === "bool")
+    return (
+      <input
+        type="checkbox"
+        className="h-5 w-5"
+        checked={Boolean(value)}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+    );
   if (column.type === "minutes") {
     return (
       <input
@@ -263,7 +299,11 @@ function CrudTable({ tab, node }: { tab: Tab; node: NodeValue }) {
   const columns = tab.columns ?? [];
   // rows of exactly the selected node: a site, or the organization defaults
   const params =
-    tab.node === "site" ? { site_id: node.site_id } : tab.node === "none" ? {} : { org_id: node.org_id, site_id: node.site_id };
+    tab.node === "site"
+      ? { site_id: node.site_id }
+      : tab.node === "none"
+        ? {}
+        : { org_id: node.org_id, site_id: node.site_id };
   const path = `/admin/${resource}${query(params)}`;
   const { data: rows } = useQuery({ queryKey: ["admin", path], queryFn: () => api<Row[]>(path) });
   const [editingId, setEditingId] = useState<string | number | null>(null);
@@ -276,7 +316,11 @@ function CrudTable({ tab, node }: { tab: Tab; node: NodeValue }) {
   };
 
   const nodeFields: Row =
-    tab.node === "site" ? { site_id: node.site_id } : tab.node === "none" ? {} : { org_id: node.org_id, site_id: tab.node === "org" ? undefined : node.site_id };
+    tab.node === "site"
+      ? { site_id: node.site_id }
+      : tab.node === "none"
+        ? {}
+        : { org_id: node.org_id, site_id: tab.node === "org" ? undefined : node.site_id };
 
   const start = (row: Row | null) => {
     setError("");
@@ -288,7 +332,8 @@ function CrudTable({ tab, node }: { tab: Tab; node: NodeValue }) {
       const body: Row = {};
       for (const [key, value] of Object.entries(draft)) if (!key.startsWith("_")) body[key] = value;
       for (const column of columns) {
-        if (column.type === "json" && typeof body[column.key] === "string") body[column.key] = JSON.parse(body[column.key]);
+        if (column.type === "json" && typeof body[column.key] === "string")
+          body[column.key] = JSON.parse(body[column.key]);
       }
       if (editingId === "new") await api(`/admin/${resource}`, { method: "POST", body: { ...body, ...nodeFields } });
       else await api(`/admin/${resource}/${editingId}`, { method: "PUT", body });
@@ -376,7 +421,10 @@ function CrudTable({ tab, node }: { tab: Tab; node: NodeValue }) {
         </tbody>
       </table>
       {tab.canCreate !== false && editingId === null && (
-        <button className="mt-3 rounded bg-sky-600 px-3 py-2 text-sm font-medium hover:bg-sky-500" onClick={() => start(null)}>
+        <button
+          className="mt-3 rounded bg-sky-600 px-3 py-2 text-sm font-medium hover:bg-sky-500"
+          onClick={() => start(null)}
+        >
           {t.common.add}
         </button>
       )}
@@ -390,7 +438,11 @@ export function AdminPage() {
   const [node, setNode] = useState<NodeValue | null>(null);
   const [notice, setNotice] = useState("");
   const current = node ?? (me ? firstNode(me, true) : { org_id: null, site_id: null, area_id: null });
-  const { data: machines } = useQuery({ queryKey: ["machines"], queryFn: () => api<Machine[]>("/machines"), enabled: Boolean(me) });
+  const { data: machines } = useQuery({
+    queryKey: ["machines"],
+    queryFn: () => api<Machine[]>("/machines"),
+    enabled: Boolean(me),
+  });
   const reasonsPath = `/admin/downtime-reasons${query({ org_id: current.org_id, site_id: current.site_id })}`;
   const { data: reasons } = useQuery({
     queryKey: ["admin", reasonsPath],
@@ -439,7 +491,9 @@ export function AdminPage() {
             depth={tab.node === "org" ? "org" : "site"}
             allowWholeOrg={!needSite}
           />
-          {tab.node === "orgOrSite" && current.site_id === null && <span className="text-slate-400">({t.admin.orgDefaults})</span>}
+          {tab.node === "orgOrSite" && current.site_id === null && (
+            <span className="text-slate-400">({t.admin.orgDefaults})</span>
+          )}
         </div>
       )}
       <p className="text-sm text-slate-400">{notice || t.admin.recalcHint}</p>

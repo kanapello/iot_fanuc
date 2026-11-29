@@ -1,0 +1,18 @@
+# Simulator collector of the end-to-end tests (make e2e, deploy/docker-compose.e2e.yml): the same machines
+# as config.sim.a.yaml, but only 2 hours of history, so the stack is ready in a minute or two.
+org: demo
+site: plant1
+collector_id: edge-sim-a
+mqtt:
+  host: mosquitto
+  port: 1883
+  tls: false   # inside the compose network of the server; a real collector uses TLS (8883)
+  username: edge-sim-a
+  password_env: MM_MQTT_PASSWORD
+buffer:
+  path: /app/data/buffer.db
+# The demo charts need feed, spindle speed and load: enabled explicitly (the default is the minimum).
+machines:
+  - { id: sim01, driver: simulator, backfill_hours: 2, profile: milling_normal, signals: &demo_signals [status, program, part_count, alarms, feed_actual, spindle_speed, spindle_load] }
+  - { id: sim02, driver: simulator, backfill_hours: 2, profile: frequent_stops, offset_s: 300, signals: *demo_signals }
+  - { id: sim03, driver: simulator, backfill_hours: 2, profile: alarm, offset_s: 500, signals: *demo_signals }

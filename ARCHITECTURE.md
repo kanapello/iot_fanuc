@@ -580,7 +580,7 @@ QoS 1, `retain=false` (кроме heartbeat — `retain=true`). Схемы — `
 | БД | PostgreSQL 16 + TimescaleDB, Redis 7 |
 | Брокер | Mosquitto 2 |
 | Frontend | React 18, TypeScript, Vite, TanStack Query, react-router-dom, Tailwind CSS, ECharts |
-| Тесты | pytest, testcontainers (PostgreSQL + TimescaleDB, Mosquitto), golden-тесты таймлайна и OEE; фронтенд — проверка типов и сборка |
+| Тесты | pytest, testcontainers (PostgreSQL + TimescaleDB, Mosquitto), golden-тесты таймлайна и OEE; фронтенд — проверка типов, сборка, Biome; e2e-тесты интерфейса — Playwright (Chromium) против стека dev с 2 ч истории (`make e2e`, `deploy/docker-compose.e2e.yml`) |
 | Инструменты | uv (Python), pnpm (frontend), ruff, mypy, Makefile, GitHub Actions (CI) |
 
 ---
@@ -613,15 +613,17 @@ machine-monitor/
 │   │   └── admin/            # справочники, пользователи, QR-паспорт и PDF-наклейки (шрифты — admin/fonts)
 │   └── tests/
 ├── frontend/
-│   └── src/
-│       ├── api/              # клиент API (пока написан вручную)
-│       ├── features/         # operator, dashboard, analytics, alarms, repairs, service, geometry, passport, admin, auth
-│       └── shared/
+│   ├── src/
+│   │   ├── api/              # клиент API (пока написан вручную)
+│   │   ├── features/         # overview, operator, dashboard, analytics, alarms, repairs, service, geometry, passport, admin, auth
+│   │   └── shared/
+│   └── e2e/                  # тесты интерфейса (Playwright, make e2e)
 ├── shared/
 │   └── schemas/              # JSON Schema сообщений MQTT (контракт)
 ├── deploy/
 │   ├── docker-compose.yml
 │   ├── docker-compose.prod.yml  # облачная VM: Caddy, MQTT по TLS, бэкапы (ADR 0010)
+│   ├── docker-compose.e2e.yml   # стек тестов интерфейса: dev с 2 ч истории, порт 8090
 │   ├── caddy/                # Caddyfile
 │   ├── backup/               # образ и скрипт бэкапов (pg_dump → S3, restore, restore-check)
 │   ├── scripts/              # env-prod.sh, drop-demo.sql

@@ -18,7 +18,12 @@ export const canUseArchive = (me: Me | undefined) => Boolean(me?.menu.service);
 export const directionLabel = (direction: string | null) => t.geometry.directions[direction ?? ""] ?? direction ?? "";
 
 /** "Люфт X", "Круглость (по ч. с.)", "Круглость (общая)". */
-export function resultLabel(parameter: string, axis: string | null, direction: string | null, catalog?: Catalog): string {
+export function resultLabel(
+  parameter: string,
+  axis: string | null,
+  direction: string | null,
+  catalog?: Catalog,
+): string {
   const name = t.geometry.params[parameter] ?? parameter;
   const entry = catalog?.parameters.find((p) => p.code === parameter);
   const withDirections = entry ? entry.directions.length > 1 : direction !== null;
@@ -27,8 +32,10 @@ export function resultLabel(parameter: string, axis: string | null, direction: s
 
 /** Every (axis, direction) a parameter has in a plane. */
 export function keysOf(parameter: CatalogParameter, plane: string, catalog: Catalog): [string | null, string | null][] {
-  const axes: (string | null)[] = parameter.per_axis ? catalog.plane_axes[plane] ?? [] : [null];
-  return axes.flatMap((axis) => parameter.directions.map((direction) => [axis, direction] as [string | null, string | null]));
+  const axes: (string | null)[] = parameter.per_axis ? (catalog.plane_axes[plane] ?? []) : [null];
+  return axes.flatMap((axis) =>
+    parameter.directions.map((direction) => [axis, direction] as [string | null, string | null]),
+  );
 }
 
 export const resultKey = (parameter: string, axis: string | null, direction: string | null) =>

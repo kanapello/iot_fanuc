@@ -58,8 +58,19 @@ function NewPlanForm({ onClose }: { onClose: () => void }) {
             </option>
           ))}
         </select>
-        <input className={`${input} min-w-64 flex-1`} placeholder={t.maintenance.name} value={name} onChange={(e) => setName(e.target.value)} />
-        <input className={`${input} w-36`} placeholder={t.maintenance.interval} inputMode="decimal" value={intervalHours} onChange={(e) => setIntervalHours(e.target.value)} />
+        <input
+          className={`${input} min-w-64 flex-1`}
+          placeholder={t.maintenance.name}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+        <input
+          className={`${input} w-36`}
+          placeholder={t.maintenance.interval}
+          inputMode="decimal"
+          value={intervalHours}
+          onChange={(e) => setIntervalHours(e.target.value)}
+        />
         <label className="flex items-center gap-2 text-sm text-slate-300">
           {t.maintenance.countedFrom}
           <input type="date" className={input} value={countedFrom} onChange={(e) => setCountedFrom(e.target.value)} />
@@ -95,7 +106,9 @@ function Records({ plan, manage }: { plan: MaintenancePlan; manage: boolean }) {
             {formatMoment(r.performed_at)} · {r.engineer}
             {r.comment ? ` · ${r.comment}` : ""}
           </span>
-          {r.voided_at && <span className="rounded bg-slate-700 px-1.5 py-0.5 text-xs text-slate-300">{r.void_reason}</span>}
+          {r.voided_at && (
+            <span className="rounded bg-slate-700 px-1.5 py-0.5 text-xs text-slate-300">{r.void_reason}</span>
+          )}
           {manage && !r.voided_at && (
             <button
               className="text-xs text-slate-400 hover:text-red-300 hover:underline"
@@ -207,7 +220,9 @@ function PlanRows({
         <td className="px-2 py-2">{p.name}</td>
         <td className="px-2 py-2 text-right">{hours(p.interval_run_hours)}</td>
         <td className="px-2 py-2 text-right">{hours(p.run_hours)}</td>
-        <td className={`px-2 py-2 text-right ${p.remaining_hours <= 0 ? "font-semibold text-red-300" : ""}`}>{hours(p.remaining_hours)}</td>
+        <td className={`px-2 py-2 text-right ${p.remaining_hours <= 0 ? "font-semibold text-red-300" : ""}`}>
+          {hours(p.remaining_hours)}
+        </td>
         <td className="whitespace-nowrap px-2 py-2">{p.status === "due" ? "—" : formatDay(p.forecast_at)}</td>
         <td className="whitespace-nowrap px-2 py-2">{formatDay(p.last_done_at)}</td>
         <td className="px-2 py-2">
@@ -221,7 +236,9 @@ function PlanRows({
                 onClick={() => {
                   const comment = window.prompt(t.maintenance.markDonePrompt);
                   if (comment !== null) {
-                    run(() => api(`/maintenance-plans/${p.id}/records`, { method: "POST", body: { comment: comment || null } }));
+                    run(() =>
+                      api(`/maintenance-plans/${p.id}/records`, { method: "POST", body: { comment: comment || null } }),
+                    );
                   }
                 }}
               >
@@ -239,7 +256,12 @@ function PlanRows({
                   run(() =>
                     api(`/maintenance-plans/${p.id}`, {
                       method: "PUT",
-                      body: { name: p.name, interval_run_hours: p.interval_run_hours, notes: p.notes, is_active: false },
+                      body: {
+                        name: p.name,
+                        interval_run_hours: p.interval_run_hours,
+                        notes: p.notes,
+                        is_active: false,
+                      },
                     }),
                   )
                 }

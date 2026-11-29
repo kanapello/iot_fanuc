@@ -11,9 +11,15 @@ export function useMe() {
 export const roleLabel = (role: string) => t.roles[role] ?? role;
 
 /** Human name of a hierarchy node. */
-export function nodeLabel(me: Me | undefined, orgId: number | null, siteId?: number | null, areaId?: number | null): string {
+export function nodeLabel(
+  me: Me | undefined,
+  orgId: number | null,
+  siteId?: number | null,
+  areaId?: number | null,
+): string {
   if (!me) return "";
-  const org = me.organizations.find((o) => o.id === orgId)?.name ?? (orgId === null ? t.users.allOrganizations : `#${orgId}`);
+  const org =
+    me.organizations.find((o) => o.id === orgId)?.name ?? (orgId === null ? t.users.allOrganizations : `#${orgId}`);
   const site = siteId ? me.sites.find((s) => s.id === siteId) : undefined;
   const area = areaId ? site?.areas.find((a) => a.id === areaId) : undefined;
   return [org, site?.name, area?.name].filter(Boolean).join(" → ");

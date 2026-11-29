@@ -14,7 +14,9 @@ export function formatSpan(seconds: number | null | undefined): string {
 }
 
 export const formatMoment = (iso: string | null | undefined) =>
-  iso ? new Date(iso).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—";
+  iso
+    ? new Date(iso).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })
+    : "—";
 
 export const formatDay = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString("ru-RU") : "—");
 
@@ -43,7 +45,11 @@ const PLAN_STYLE: Record<string, string> = {
 };
 
 export function PlanStatusChip({ status }: { status: string }) {
-  return <span className={`whitespace-nowrap rounded px-2 py-0.5 text-xs font-semibold ${PLAN_STYLE[status]}`}>{t.maintenance.status[status]}</span>;
+  return (
+    <span className={`whitespace-nowrap rounded px-2 py-0.5 text-xs font-semibold ${PLAN_STYLE[status]}`}>
+      {t.maintenance.status[status]}
+    </span>
+  );
 }
 
 export const machinePlace = (row: { org_name: string; site_name: string; area_name: string | null }) =>

@@ -41,17 +41,25 @@ export function TestForm({
     notes: initial?.notes ?? "",
   });
   const [values, setValues] = useState<Record<string, string>>(() =>
-    Object.fromEntries((initial?.results ?? []).map((r) => [resultKey(r.parameter, r.axis, r.direction), String(r.value)])),
+    Object.fromEntries(
+      (initial?.results ?? []).map((r) => [resultKey(r.parameter, r.axis, r.direction), String(r.value)]),
+    ),
   );
   const [error, setError] = useState("");
-  const set = (key: keyof typeof setup) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
-    setSetup((s) => ({ ...s, [key]: e.target.value }));
+  const set =
+    (key: keyof typeof setup) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
+      setSetup((s) => ({ ...s, [key]: e.target.value }));
 
   const save = async () => {
     setError("");
     const results = catalog.parameters.flatMap((p) =>
       keysOf(p, setup.plane, catalog)
-        .map(([axis, direction]) => ({ parameter: p.code, axis, direction, value: parse(values[resultKey(p.code, axis, direction)] ?? "") }))
+        .map(([axis, direction]) => ({
+          parameter: p.code,
+          axis,
+          direction,
+          value: parse(values[resultKey(p.code, axis, direction)] ?? ""),
+        }))
         .filter((r) => r.value !== null),
     );
     if (results.some((r) => Number.isNaN(r.value))) {
@@ -85,6 +93,7 @@ export function TestForm({
   };
 
   const field = (label: string, control: React.ReactNode) => (
+    // biome-ignore lint/a11y/noLabelWithoutControl: the control is passed in and rendered inside the label
     <label className="block space-y-1 text-sm">
       <span className="text-slate-400">{label}</span>
       {control}
@@ -96,7 +105,10 @@ export function TestForm({
       <h3 className="text-lg font-semibold">{initial ? t.geometry.editTest : t.geometry.newTest}</h3>
       {error && <p className="rounded bg-red-900/60 px-3 py-2 text-sm text-red-200">{error}</p>}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-5">
-        {field(t.geometry.date, <input type="datetime-local" className={input} value={setup.performed_at} onChange={set("performed_at")} />)}
+        {field(
+          t.geometry.date,
+          <input type="datetime-local" className={input} value={setup.performed_at} onChange={set("performed_at")} />,
+        )}
         {field(t.geometry.engineer, <input className={input} value={setup.engineer} onChange={set("engineer")} />)}
         {field(
           t.geometry.plane,
@@ -106,8 +118,14 @@ export function TestForm({
             ))}
           </select>,
         )}
-        {field(t.geometry.radius, <input className={input} inputMode="decimal" value={setup.radius_mm} onChange={set("radius_mm")} />)}
-        {field(t.geometry.feed, <input className={input} inputMode="decimal" value={setup.feed_mm_min} onChange={set("feed_mm_min")} />)}
+        {field(
+          t.geometry.radius,
+          <input className={input} inputMode="decimal" value={setup.radius_mm} onChange={set("radius_mm")} />,
+        )}
+        {field(
+          t.geometry.feed,
+          <input className={input} inputMode="decimal" value={setup.feed_mm_min} onChange={set("feed_mm_min")} />,
+        )}
         {field(
           t.geometry.arc,
           <select className={input} value={setup.arc_deg} onChange={set("arc_deg")}>
@@ -118,8 +136,14 @@ export function TestForm({
             ))}
           </select>,
         )}
-        {field(t.geometry.airTemp, <input className={input} inputMode="decimal" value={setup.air_temp_c} onChange={set("air_temp_c")} />)}
-        {field(t.geometry.machineTemp, <input className={input} inputMode="decimal" value={setup.machine_temp_c} onChange={set("machine_temp_c")} />)}
+        {field(
+          t.geometry.airTemp,
+          <input className={input} inputMode="decimal" value={setup.air_temp_c} onChange={set("air_temp_c")} />,
+        )}
+        {field(
+          t.geometry.machineTemp,
+          <input className={input} inputMode="decimal" value={setup.machine_temp_c} onChange={set("machine_temp_c")} />,
+        )}
         {field(t.geometry.template, <input className={input} value={setup.template} onChange={set("template")} />)}
         {field(t.geometry.notes, <input className={input} value={setup.notes} onChange={set("notes")} />)}
       </div>
@@ -137,7 +161,9 @@ export function TestForm({
                   </span>
                   {keysOf(p, setup.plane, catalog).map(([axis, direction]) => {
                     const key = resultKey(p.code, axis, direction);
-                    const caption = resultLabel(p.code, axis, direction, catalog).replace(t.geometry.params[p.code] ?? "", "").trim();
+                    const caption = resultLabel(p.code, axis, direction, catalog)
+                      .replace(t.geometry.params[p.code] ?? "", "")
+                      .trim();
                     return (
                       <label key={key} className="flex items-center gap-1">
                         {caption && <span className="text-xs text-slate-400">{caption.replace(/[()]/g, "")}</span>}
