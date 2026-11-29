@@ -1,7 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { Link } from "react-router-dom";
-import { api, query, type Interval, type Live, type Overview, type OverviewMachine, type ParetoRow } from "../../api/client";
+import {
+  api,
+  type Interval,
+  type Live,
+  type Overview,
+  type OverviewMachine,
+  type ParetoRow,
+  query,
+} from "../../api/client";
 import { t } from "../../shared/i18n";
 import { Icon } from "../../shared/Shell";
 import { formatDuration, percent, STATE_COLORS, stateColor, stateLabel } from "../../shared/states";
@@ -18,8 +26,19 @@ function Metric({ label, value, change }: { label: string; value: string; change
 }
 
 /** Change of a count: growth is not always good (downtime, alarms), so ``goodWhenUp`` picks the colour. */
-function CountChange({ value, previous, goodWhenUp, format }: { value: number | null; previous: number | null; goodWhenUp: boolean; format: (v: number) => string }) {
-  if (value === null || previous === null) return <span className="text-xs text-slate-500">{t.overview.noCompare}</span>;
+function CountChange({
+  value,
+  previous,
+  goodWhenUp,
+  format,
+}: {
+  value: number | null;
+  previous: number | null;
+  goodWhenUp: boolean;
+  format: (v: number) => string;
+}) {
+  if (value === null || previous === null)
+    return <span className="text-xs text-slate-500">{t.overview.noCompare}</span>;
   const diff = value - previous;
   const good = diff === 0 ? null : diff > 0 === goodWhenUp;
   const color = good === null ? "text-slate-400" : good ? "text-emerald-400" : "text-red-400";
@@ -32,7 +51,17 @@ function CountChange({ value, previous, goodWhenUp, format }: { value: number | 
 }
 
 /** Machine of the overview: its figures for the period with changes, a mini timeline, the main downtime reasons. */
-export function MachinePanel({ machine, overview, live, onClose }: { machine: OverviewMachine; overview: Overview; live: Live | undefined; onClose: () => void }) {
+export function MachinePanel({
+  machine,
+  overview,
+  live,
+  onClose,
+}: {
+  machine: OverviewMachine;
+  overview: Overview;
+  live: Live | undefined;
+  onClose: () => void;
+}) {
   const from = overview.period.from;
   const to = new Date(Math.min(Date.parse(overview.period.to), Date.parse(overview.period.now))).toISOString();
   const params = query({ machine_id: machine.machine_id, from, to });
@@ -40,7 +69,10 @@ export function MachinePanel({ machine, overview, live, onClose }: { machine: Ov
     queryKey: ["panel-timeline", params],
     queryFn: () => api<{ intervals: Interval[] }>(`/timeline${params}`),
   });
-  const pareto = useQuery({ queryKey: ["panel-pareto", params], queryFn: () => api<ParetoRow[]>(`/reports/pareto${params}`) });
+  const pareto = useQuery({
+    queryKey: ["panel-pareto", params],
+    queryFn: () => api<ParetoRow[]>(`/reports/pareto${params}`),
+  });
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -62,13 +94,20 @@ export function MachinePanel({ machine, overview, live, onClose }: { machine: Ov
             <h2 className="truncate text-xl font-semibold">{machine.name}</h2>
             <div className="text-sm text-slate-400">{machine.area_name}</div>
             {live && (
-              <span className="mt-1 inline-block rounded px-2 py-0.5 text-xs font-semibold text-white" style={{ backgroundColor: stateColor(live.state) }}>
+              <span
+                className="mt-1 inline-block rounded px-2 py-0.5 text-xs font-semibold text-white"
+                style={{ backgroundColor: stateColor(live.state) }}
+              >
                 {stateLabel(live.state)}
                 {live.program ? ` · ${live.program}` : ""}
               </span>
             )}
           </div>
-          <button className="rounded-lg p-2 text-2xl leading-none text-slate-400 hover:bg-slate-800" onClick={onClose} aria-label={t.overview.panel.close}>
+          <button
+            className="rounded-lg p-2 text-2xl leading-none text-slate-400 hover:bg-slate-800"
+            onClick={onClose}
+            aria-label={t.overview.panel.close}
+          >
             ×
           </button>
         </div>
@@ -78,7 +117,15 @@ export function MachinePanel({ machine, overview, live, onClose }: { machine: Ov
           <Metric
             label={`${t.overview.panel.utilization}${utilization.usual !== null ? ` (${t.overview.panel.usual} ${percent(utilization.usual)})` : ""}`}
             value={percent(utilization.value, 1)}
-            change={<ChangePp change={utilization.previous === null || utilization.value === null ? null : utilization.value - utilization.previous} />}
+            change={
+              <ChangePp
+                change={
+                  utilization.previous === null || utilization.value === null
+                    ? null
+                    : utilization.value - utilization.previous
+                }
+              />
+            }
           />
           <Metric
             label={t.overview.panel.oee}
@@ -93,12 +140,26 @@ export function MachinePanel({ machine, overview, live, onClose }: { machine: Ov
           <Metric
             label={t.overview.panel.downtime}
             value={formatDuration(downtime_s.value ?? 0)}
-            change={<CountChange value={downtime_s.value} previous={downtime_s.previous} goodWhenUp={false} format={formatDuration} />}
+            change={
+              <CountChange
+                value={downtime_s.value}
+                previous={downtime_s.previous}
+                goodWhenUp={false}
+                format={formatDuration}
+              />
+            }
           />
           <Metric
             label={t.overview.panel.alarms}
             value={String(alarms.value ?? 0)}
-            change={<CountChange value={alarms.value} previous={alarms.previous} goodWhenUp={false} format={(v) => String(v)} />}
+            change={
+              <CountChange
+                value={alarms.value}
+                previous={alarms.previous}
+                goodWhenUp={false}
+                format={(v) => String(v)}
+              />
+            }
           />
         </div>
 
@@ -118,8 +179,20 @@ export function MachinePanel({ machine, overview, live, onClose }: { machine: Ov
           })}
         </div>
         <div className="mt-1 flex justify-between text-xs text-slate-500">
-          <span>{new Date(from).toLocaleString("ru-RU", { dateStyle: "short", timeStyle: "short", timeZone: overview.period.timezone })}</span>
-          <span>{new Date(to).toLocaleString("ru-RU", { dateStyle: "short", timeStyle: "short", timeZone: overview.period.timezone })}</span>
+          <span>
+            {new Date(from).toLocaleString("ru-RU", {
+              dateStyle: "short",
+              timeStyle: "short",
+              timeZone: overview.period.timezone,
+            })}
+          </span>
+          <span>
+            {new Date(to).toLocaleString("ru-RU", {
+              dateStyle: "short",
+              timeStyle: "short",
+              timeZone: overview.period.timezone,
+            })}
+          </span>
         </div>
 
         <h3 className="mt-5 text-sm font-semibold text-slate-300">{t.overview.panel.reasons}</h3>
@@ -138,7 +211,10 @@ export function MachinePanel({ machine, overview, live, onClose }: { machine: Ov
 
         <div className="mt-auto pt-6">
           {open && (
-            <Link to={open} className="flex items-center justify-center gap-2 rounded-lg bg-sky-600 px-4 py-3 font-semibold text-white hover:bg-sky-500">
+            <Link
+              to={open}
+              className="flex items-center justify-center gap-2 rounded-lg bg-sky-600 px-4 py-3 font-semibold text-white hover:bg-sky-500"
+            >
               <Icon name="machines" />
               {t.overview.panel.open}
             </Link>

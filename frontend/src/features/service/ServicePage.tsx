@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { api, query, type ArchiveRow, type RepairRequest } from "../../api/client";
+import { type ArchiveRow, api, query, type RepairRequest } from "../../api/client";
 import { t } from "../../shared/i18n";
 import { formatDate } from "../geometry/common";
 import { formatDay, formatMoment, machinePlace, PlanStatusChip, RequestStatusChip } from "../repairs/common";
@@ -84,7 +84,10 @@ function OpenRequests() {
 
 /** The service screen: maintenance reminders, open repair requests and the index of the geometry archive. */
 export function ServicePage() {
-  const { data: rows, isLoading } = useQuery({ queryKey: ["ballbar-archive"], queryFn: () => api<ArchiveRow[]>("/geometry/machines") });
+  const { data: rows, isLoading } = useQuery({
+    queryKey: ["ballbar-archive"],
+    queryFn: () => api<ArchiveRow[]>("/geometry/machines"),
+  });
   return (
     <div className="space-y-4">
       <MaintenanceReminders />

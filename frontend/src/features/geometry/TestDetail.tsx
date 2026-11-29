@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { api, download, upload, type BallbarFile, type BallbarTest, type Catalog } from "../../api/client";
+import { api, type BallbarFile, type BallbarTest, type Catalog, download, upload } from "../../api/client";
 import { t } from "../../shared/i18n";
 import { formatNumber, resultLabel } from "./common";
 import { PolarPlot } from "./PolarPlot";
@@ -17,7 +17,10 @@ export function TestDetail({
   onEdit: (test: BallbarTest) => void;
 }) {
   const client = useQueryClient();
-  const { data: test } = useQuery({ queryKey: ["ballbar-test", testId], queryFn: () => api<BallbarTest>(`/ballbar/tests/${testId}`) });
+  const { data: test } = useQuery({
+    queryKey: ["ballbar-test", testId],
+    queryFn: () => api<BallbarTest>(`/ballbar/tests/${testId}`),
+  });
   const [error, setError] = useState("");
   if (!test) return <p className="text-slate-400">{t.common.loading}</p>;
   const files = (Array.isArray(test.files) ? test.files : []) as BallbarFile[];
@@ -89,7 +92,9 @@ export function TestDetail({
           </thead>
           <tbody>
             {(["iso230_4", "diagnostics"] as const).map((group) => {
-              const rows = (test.results ?? []).filter((r) => catalog.parameters.find((p) => p.code === r.parameter)?.group === group);
+              const rows = (test.results ?? []).filter(
+                (r) => catalog.parameters.find((p) => p.code === r.parameter)?.group === group,
+              );
               if (!rows.length) return null;
               return [
                 <tr key={group}>
@@ -118,11 +123,15 @@ export function TestDetail({
         {!files.length && <p className="text-sm text-slate-400">{t.geometry.noFiles}</p>}
         {files.map((f) => (
           <div key={f.id} className="flex flex-wrap items-center gap-3 text-sm">
-            <button className="text-sky-400 hover:underline" onClick={() => download(`/ballbar/files/${f.id}`, f.filename)}>
+            <button
+              className="text-sky-400 hover:underline"
+              onClick={() => download(`/ballbar/files/${f.id}`, f.filename)}
+            >
               {f.filename}
             </button>
             <span className="text-slate-400">
-              {(f.size_bytes / 1024).toFixed(0)} КБ · {f.uploaded_by_name} · {new Date(f.uploaded_at).toLocaleString("ru-RU")}
+              {(f.size_bytes / 1024).toFixed(0)} КБ · {f.uploaded_by_name} ·{" "}
+              {new Date(f.uploaded_at).toLocaleString("ru-RU")}
             </span>
           </div>
         ))}

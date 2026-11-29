@@ -1,11 +1,20 @@
 import { useQuery } from "@tanstack/react-query";
 import type { EChartsOption } from "echarts";
-import { useMemo, useState, type ReactNode } from "react";
-import { api, query, type Live, type Machine, type Overview, type OverviewCard, type OverviewMetric, type OverviewPeriod } from "../../api/client";
+import { type ReactNode, useMemo, useState } from "react";
+import {
+  api,
+  type Live,
+  type Machine,
+  type Overview,
+  type OverviewCard,
+  type OverviewMetric,
+  type OverviewPeriod,
+  query,
+} from "../../api/client";
 import { Chart } from "../../shared/Chart";
 import { t } from "../../shared/i18n";
 import { useShellNode } from "../../shared/Shell";
-import { STATE_COLORS, STATE_ORDER, percent, stateLabel } from "../../shared/states";
+import { percent, STATE_COLORS, STATE_ORDER, stateLabel } from "../../shared/states";
 import { useLive } from "../../shared/useLive";
 import { ChangePp } from "./ChangePp";
 import { MachinePanel } from "./MachinePanel";
@@ -26,7 +35,17 @@ function readPeriod(): OverviewPeriod {
   }
 }
 
-export function Panel({ title, hint, children, className = "" }: { title: string; hint?: string; children: ReactNode; className?: string }) {
+export function Panel({
+  title,
+  hint,
+  children,
+  className = "",
+}: {
+  title: string;
+  hint?: string;
+  children: ReactNode;
+  className?: string;
+}) {
   return (
     <section className={`rounded-xl border border-slate-800 bg-slate-900 p-4 ${className}`}>
       <h2 className="text-base font-semibold">{title}</h2>
@@ -54,9 +73,25 @@ function Legend() {
   );
 }
 
-function KpiCard({ metric, card, labels, comparable }: { metric: OverviewMetric; card: OverviewCard; labels: string[]; comparable: boolean }) {
+function KpiCard({
+  metric,
+  card,
+  labels,
+  comparable,
+}: {
+  metric: OverviewMetric;
+  card: OverviewCard;
+  labels: string[];
+  comparable: boolean;
+}) {
   const option = useMemo<EChartsOption>(() => {
-    const line = (name: string, data: (number | null)[], color: string, type: "solid" | "dashed" | "dotted", width: number) => ({
+    const line = (
+      name: string,
+      data: (number | null)[],
+      color: string,
+      type: "solid" | "dashed" | "dotted",
+      width: number,
+    ) => ({
       name,
       type: "line" as const,
       data: data.map(pct),
@@ -69,7 +104,12 @@ function KpiCard({ metric, card, labels, comparable }: { metric: OverviewMetric;
       tooltip: { trigger: "axis", valueFormatter: (v) => (v == null ? "—" : `${v}%`) },
       grid: { left: 36, right: 8, top: 10, bottom: 22 },
       xAxis: { type: "category", data: labels, axisLabel: { fontSize: 10, color: "#64748b" }, boundaryGap: false },
-      yAxis: { type: "value", min: 0, axisLabel: { formatter: "{value}%", fontSize: 10, color: "#64748b" }, splitLine: { lineStyle: { color: "#1e293b" } } },
+      yAxis: {
+        type: "value",
+        min: 0,
+        axisLabel: { formatter: "{value}%", fontSize: 10, color: "#64748b" },
+        splitLine: { lineStyle: { color: "#1e293b" } },
+      },
       series: [
         line(t.overview.usual, card.usual_series, COLORS.usual, "dotted", 1.5),
         line(t.overview.previous, card.previous_series, COLORS.previous, "dashed", 1.5),
@@ -89,7 +129,15 @@ function KpiCard({ metric, card, labels, comparable }: { metric: OverviewMetric;
   );
 }
 
-function Donut({ data, center, sub }: { data: { name: string; value: number; color: string }[]; center: string; sub?: string }) {
+function Donut({
+  data,
+  center,
+  sub,
+}: {
+  data: { name: string; value: number; color: string }[];
+  center: string;
+  sub?: string;
+}) {
   const option = useMemo<EChartsOption>(
     () => ({
       tooltip: { trigger: "item" },
@@ -151,9 +199,22 @@ function OutputCard({ output, comparable }: { output: Overview["output"]; compar
   );
 }
 
-function Row({ color, label, value, onClick }: { color: string; label: string; value: ReactNode; onClick?: () => void }) {
+function Row({
+  color,
+  label,
+  value,
+  onClick,
+}: {
+  color: string;
+  label: string;
+  value: ReactNode;
+  onClick?: () => void;
+}) {
   return (
-    <div className={`flex items-center justify-between gap-2 ${onClick ? "cursor-pointer hover:text-white" : ""}`} onClick={onClick}>
+    <div
+      className={`flex items-center justify-between gap-2 ${onClick ? "cursor-pointer hover:text-white" : ""}`}
+      onClick={onClick}
+    >
       <span className="flex items-center gap-2">
         <span className="inline-block h-3 w-3 rounded-sm" style={{ backgroundColor: color }} />
         {label}
@@ -163,7 +224,17 @@ function Row({ color, label, value, onClick }: { color: string; label: string; v
   );
 }
 
-function LiveCard({ machines, live, connected, onPick }: { machines: Machine[]; live: Record<number, Live>; connected: boolean; onPick: (id: number) => void }) {
+function LiveCard({
+  machines,
+  live,
+  connected,
+  onPick,
+}: {
+  machines: Machine[];
+  live: Record<number, Live>;
+  connected: boolean;
+  onPick: (id: number) => void;
+}) {
   const stateOf = (m: Machine) => live[m.id]?.state ?? m.live?.state ?? "OFFLINE";
   const counts = Object.fromEntries(STATE_ORDER.map((s) => [s, machines.filter((m) => stateOf(m) === s).length]));
   return (
@@ -203,9 +274,21 @@ const hours = (seconds: number) => `${(seconds / 3600).toFixed(1)} ${t.overview.
 function DowntimeCard({ downtime }: { downtime: Overview["downtime"] }) {
   const unexplained = downtime.unexplained;
   const rows = [
-    ...downtime.reasons.map((r) => ({ key: `r${r.reason_id}`, label: r.name, total: r.duration_s, parts: [{ color: r.color ?? "#64748b", value: r.duration_s, title: r.group_name ?? r.name }] })),
+    ...downtime.reasons.map((r) => ({
+      key: `r${r.reason_id}`,
+      label: r.name,
+      total: r.duration_s,
+      parts: [{ color: r.color ?? "#64748b", value: r.duration_s, title: r.group_name ?? r.name }],
+    })),
     ...(downtime.other_reasons_s > 0
-      ? [{ key: "other", label: t.overview.otherReasons, total: downtime.other_reasons_s, parts: [{ color: "#475569", value: downtime.other_reasons_s, title: t.overview.otherReasons }] }]
+      ? [
+          {
+            key: "other",
+            label: t.overview.otherReasons,
+            total: downtime.other_reasons_s,
+            parts: [{ color: "#475569", value: downtime.other_reasons_s, title: t.overview.otherReasons }],
+          },
+        ]
       : []),
     {
       key: "none",
@@ -213,7 +296,11 @@ function DowntimeCard({ downtime }: { downtime: Overview["downtime"] }) {
       total: unexplained.total_s,
       parts: Object.entries(unexplained.by_state)
         .filter(([, v]) => v > 0)
-        .map(([state, value]) => ({ color: STATE_COLORS[state], value, title: `${stateLabel(state)}: ${hours(value)}` })),
+        .map(([state, value]) => ({
+          color: STATE_COLORS[state],
+          value,
+          title: `${stateLabel(state)}: ${hours(value)}`,
+        })),
     },
   ];
   const max = Math.max(...rows.map((r) => r.total), 1);
@@ -227,9 +314,16 @@ function DowntimeCard({ downtime }: { downtime: Overview["downtime"] }) {
               <span className="truncate">{r.label}</span>
               <span className="tabular shrink-0 text-slate-300">{hours(r.total)}</span>
             </div>
-            <div className="mt-1 flex h-2.5 overflow-hidden rounded bg-slate-800" style={{ width: `${Math.max((r.total / max) * 100, 0.5)}%` }}>
+            <div
+              className="mt-1 flex h-2.5 overflow-hidden rounded bg-slate-800"
+              style={{ width: `${Math.max((r.total / max) * 100, 0.5)}%` }}
+            >
               {r.parts.map((p) => (
-                <div key={p.title} title={p.title} style={{ width: `${(p.value / (r.total || 1)) * 100}%`, backgroundColor: p.color }} />
+                <div
+                  key={p.title}
+                  title={p.title}
+                  style={{ width: `${(p.value / (r.total || 1)) * 100}%`, backgroundColor: p.color }}
+                />
               ))}
             </div>
           </div>
@@ -241,7 +335,10 @@ function DowntimeCard({ downtime }: { downtime: Overview["downtime"] }) {
             .filter(([, v]) => v > 0)
             .map(([state, value]) => (
               <span key={state} className="flex items-center gap-1">
-                <span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: STATE_COLORS[state] }} />
+                <span
+                  className="inline-block h-2.5 w-2.5 rounded-sm"
+                  style={{ backgroundColor: STATE_COLORS[state] }}
+                />
                 {stateLabel(state)} {hours(value)}
               </span>
             ))}
@@ -286,12 +383,18 @@ function Ring({ value, usual }: { value: number; usual: number }) {
 
 function BelowUsualCard({ data, onPick }: { data: Overview; onPick: (id: number) => void }) {
   return (
-    <Panel title={t.overview.belowUsual} hint={t.overview.belowUsualHint.replace("{pp}", String(data.settings.utilization_drop_pp))}>
+    <Panel
+      title={t.overview.belowUsual}
+      hint={t.overview.belowUsualHint.replace("{pp}", String(data.settings.utilization_drop_pp))}
+    >
       {!data.below_usual.length && <p className="text-sm text-slate-400">{t.overview.belowUsualEmpty}</p>}
       <ul className="divide-y divide-slate-800">
         {data.below_usual.map((row) => (
           <li key={row.machine_id}>
-            <button className="flex w-full items-center gap-3 py-2 text-left hover:bg-slate-800/50" onClick={() => onPick(row.machine_id)}>
+            <button
+              className="flex w-full items-center gap-3 py-2 text-left hover:bg-slate-800/50"
+              onClick={() => onPick(row.machine_id)}
+            >
               <Ring value={row.utilization} usual={row.usual} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-medium">{row.name}</span>
@@ -311,12 +414,18 @@ function BelowUsualCard({ data, onPick }: { data: Overview; onPick: (id: number)
 function SlowCyclesCard({ data, onPick }: { data: Overview; onPick: (id: number) => void }) {
   const max = Math.max(...data.slow_cycles.map((r) => Math.max(r.median_s, r.norm_s)), 1);
   return (
-    <Panel title={t.overview.slowCycles} hint={t.overview.slowCyclesHint.replace("{pct}", String(data.settings.slow_cycle_pct))}>
+    <Panel
+      title={t.overview.slowCycles}
+      hint={t.overview.slowCyclesHint.replace("{pct}", String(data.settings.slow_cycle_pct))}
+    >
       {!data.slow_cycles.length && <p className="text-sm text-slate-400">{t.overview.slowCyclesEmpty}</p>}
       <ul className="divide-y divide-slate-800">
         {data.slow_cycles.map((row) => (
           <li key={`${row.machine_id}:${row.program}`}>
-            <button className="block w-full py-2 text-left hover:bg-slate-800/50" onClick={() => onPick(row.machine_id)}>
+            <button
+              className="block w-full py-2 text-left hover:bg-slate-800/50"
+              onClick={() => onPick(row.machine_id)}
+            >
               <div className="flex items-baseline justify-between gap-2">
                 <span className="truncate font-medium">
                   {row.name} · <span className="text-slate-300">{row.program ?? "—"}</span>
@@ -332,7 +441,10 @@ function SlowCyclesCard({ data, onPick }: { data: Overview; onPick: (id: number)
                 ].map(([label, value, color]) => (
                   <div key={label as string} className="flex items-center gap-2">
                     <span className="w-10 shrink-0">{label}</span>
-                    <div className="h-2 rounded" style={{ width: `${((value as number) / max) * 75}%`, backgroundColor: color as string }} />
+                    <div
+                      className="h-2 rounded"
+                      style={{ width: `${((value as number) / max) * 75}%`, backgroundColor: color as string }}
+                    />
                     <span className="tabular">
                       {(value as number).toFixed(0)} {t.units.s}
                     </span>
@@ -395,8 +507,17 @@ export function OverviewPage() {
         {data && (
           <span className="text-xs text-slate-400">
             {data.period.shift_name ? `${t.overview.shift} «${data.period.shift_name}»: ` : ""}
-            {new Date(data.period.from).toLocaleString("ru-RU", { dateStyle: "short", timeStyle: "short", timeZone: data.period.timezone })} –{" "}
-            {new Date(data.period.to).toLocaleString("ru-RU", { dateStyle: "short", timeStyle: "short", timeZone: data.period.timezone })}
+            {new Date(data.period.from).toLocaleString("ru-RU", {
+              dateStyle: "short",
+              timeStyle: "short",
+              timeZone: data.period.timezone,
+            })}{" "}
+            –{" "}
+            {new Date(data.period.to).toLocaleString("ru-RU", {
+              dateStyle: "short",
+              timeStyle: "short",
+              timeZone: data.period.timezone,
+            })}
           </span>
         )}
         <span className="ml-auto">
@@ -409,7 +530,13 @@ export function OverviewPage() {
         <>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {METRICS.map((metric) => (
-              <KpiCard key={metric} metric={metric} card={data.cards[metric]} labels={labels} comparable={data.period.comparable} />
+              <KpiCard
+                key={metric}
+                metric={metric}
+                card={data.cards[metric]}
+                labels={labels}
+                comparable={data.period.comparable}
+              />
             ))}
           </div>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
@@ -424,7 +551,12 @@ export function OverviewPage() {
         </>
       )}
       {data && pickedMachine && (
-        <MachinePanel machine={pickedMachine} overview={data} live={live[pickedMachine.machine_id]} onClose={() => setPicked(null)} />
+        <MachinePanel
+          machine={pickedMachine}
+          overview={data}
+          live={live[pickedMachine.machine_id]}
+          onClose={() => setPicked(null)}
+        />
       )}
     </div>
   );

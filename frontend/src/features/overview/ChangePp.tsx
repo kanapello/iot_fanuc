@@ -12,4 +12,3 @@ export function ChangePp({ change, comparable = true }: { change: number | null;
     </span>
   );
 }
-

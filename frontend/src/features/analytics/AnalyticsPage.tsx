@@ -2,13 +2,21 @@ import { useQuery } from "@tanstack/react-query";
 import type { EChartsOption } from "echarts";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { api, query, type Interval, type Machine, type OeeRow, type ParetoRow, type Shift } from "../../api/client";
+import { api, type Interval, type Machine, type OeeRow, type ParetoRow, query, type Shift } from "../../api/client";
 import { Chart } from "../../shared/Chart";
-import { CyclesCard } from "./CyclesCard";
 import { t } from "../../shared/i18n";
 import { useShellNode } from "../../shared/Shell";
 import { useMe } from "../../shared/session";
-import { formatDuration, formatTime, percent, STATE_COLORS, STATE_ORDER, stateColor, stateLabel } from "../../shared/states";
+import {
+  formatDuration,
+  formatTime,
+  percent,
+  STATE_COLORS,
+  STATE_ORDER,
+  stateColor,
+  stateLabel,
+} from "../../shared/states";
+import { CyclesCard } from "./CyclesCard";
 
 type Preset = "currentShift" | "previousShift" | "today" | "yesterday";
 const PRESETS: Preset[] = ["currentShift", "previousShift", "today", "yesterday"];
@@ -120,7 +128,10 @@ export function AnalyticsPage() {
         },
       },
       grid: { left: 110, right: 15, top: 10, bottom: 60 },
-      dataZoom: [{ type: "slider", filterMode: "weakFilter", height: 18, bottom: 8 }, { type: "inside", filterMode: "weakFilter" }],
+      dataZoom: [
+        { type: "slider", filterMode: "weakFilter", height: 18, bottom: 8 },
+        { type: "inside", filterMode: "weakFilter" },
+      ],
       xAxis: {
         type: "time",
         min: range ? Date.parse(range.from) : undefined,
@@ -182,7 +193,13 @@ export function AnalyticsPage() {
           type: "bar",
           data: paretoRows.map((r) => ({ value: Math.round(r.minutes * 10) / 10, itemStyle: { color: r.color } })),
         },
-        { name: t.analytics.cumulative, type: "line", yAxisIndex: 1, data: cumulative, itemStyle: { color: "#f8fafc" } },
+        {
+          name: t.analytics.cumulative,
+          type: "line",
+          yAxisIndex: 1,
+          data: cumulative,
+          itemStyle: { color: "#f8fafc" },
+        },
       ],
     };
   }, [paretoRows]);
@@ -213,7 +230,11 @@ export function AnalyticsPage() {
           <Chart option={oeeOption} height={300} />
         </Card>
         <Card title={t.analytics.pareto}>
-          {paretoRows.length ? <Chart option={paretoOption} height={300} /> : <p className="text-slate-400">{t.common.noData}</p>}
+          {paretoRows.length ? (
+            <Chart option={paretoOption} height={300} />
+          ) : (
+            <p className="text-slate-400">{t.common.noData}</p>
+          )}
         </Card>
       </div>
 
@@ -235,8 +256,17 @@ export function AnalyticsPage() {
         <table className="w-full text-sm">
           <thead className="text-left text-slate-400">
             <tr>
-              {[t.analytics.machine, t.analytics.planned, t.analytics.run, t.analytics.parts, t.analytics.scrap,
-                t.analytics.availability, t.analytics.performance, t.analytics.quality, t.analytics.oee].map((h) => (
+              {[
+                t.analytics.machine,
+                t.analytics.planned,
+                t.analytics.run,
+                t.analytics.parts,
+                t.analytics.scrap,
+                t.analytics.availability,
+                t.analytics.performance,
+                t.analytics.quality,
+                t.analytics.oee,
+              ].map((h) => (
                 <th key={h} className="px-2 py-1 font-medium">
                   {h}
                 </th>
@@ -262,7 +292,9 @@ export function AnalyticsPage() {
                   <td className="px-2 py-1">{row?.total_parts ?? "—"}</td>
                   <td className="px-2 py-1">{row?.scrap_parts ?? "—"}</td>
                   <td className="px-2 py-1">{percent(row?.availability, 1)}</td>
-                  <td className="px-2 py-1">{row?.no_standard ? t.analytics.noStandard : percent(row?.performance, 1)}</td>
+                  <td className="px-2 py-1">
+                    {row?.no_standard ? t.analytics.noStandard : percent(row?.performance, 1)}
+                  </td>
                   <td className="px-2 py-1">{percent(row?.quality, 1)}</td>
                   <td className="px-2 py-1 font-semibold">{percent(row?.oee, 1)}</td>
                 </tr>

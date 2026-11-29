@@ -99,7 +99,10 @@ function EventTypesCard() {
   const toggle = async (type: string, enabled: boolean) => {
     setBusy(type);
     try {
-      const result = await api<NotificationType[]>("/profile/notifications", { method: "PUT", body: { enabled: { [type]: enabled } } });
+      const result = await api<NotificationType[]>("/profile/notifications", {
+        method: "PUT",
+        body: { enabled: { [type]: enabled } },
+      });
       client.setQueryData(["profile-notifications"], result);
     } finally {
       setBusy("");
@@ -114,7 +117,10 @@ function EventTypesCard() {
       {types.data && !types.data.length && <p className="text-slate-400">{t.profile.noEvents}</p>}
       <div className="space-y-1">
         {(types.data ?? []).map((item) => (
-          <label key={item.type} className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-lg px-2 hover:bg-slate-800">
+          <label
+            key={item.type}
+            className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-lg px-2 hover:bg-slate-800"
+          >
             <input
               type="checkbox"
               className="h-5 w-5"

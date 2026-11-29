@@ -1,8 +1,17 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { api, query, type Machine, type Me, type RepairRequest } from "../../api/client";
+import { api, type Machine, type Me, query, type RepairRequest } from "../../api/client";
 import { t } from "../../shared/i18n";
-import { button, formatMoment, formatSpan, input, localInputNow, machinePlace, primary, RequestStatusChip } from "./common";
+import {
+  button,
+  formatMoment,
+  formatSpan,
+  input,
+  localInputNow,
+  machinePlace,
+  primary,
+  RequestStatusChip,
+} from "./common";
 
 const refreshRequests = (client: ReturnType<typeof useQueryClient>) =>
   Promise.all([
@@ -44,7 +53,12 @@ function NewRequestForm({ onClose }: { onClose: () => void }) {
         </select>
         <label className="flex items-center gap-2 text-sm text-slate-300">
           {t.repairs.failureAt}
-          <input type="datetime-local" className={input} value={failureAt} onChange={(e) => setFailureAt(e.target.value)} />
+          <input
+            type="datetime-local"
+            className={input}
+            value={failureAt}
+            onChange={(e) => setFailureAt(e.target.value)}
+          />
         </label>
       </div>
       <textarea
@@ -96,7 +110,11 @@ function RequestActions({ request, me }: { request: RepairRequest; me: Me }) {
   const voided = Boolean(request.voided_at);
   const canVoid = !voided && request.status !== "done" && (manage || request.status === "new");
   const executorSelect = (
-    <select className={input} value={executor} onChange={(e) => setExecutor(e.target.value ? Number(e.target.value) : "")}>
+    <select
+      className={input}
+      value={executor}
+      onChange={(e) => setExecutor(e.target.value ? Number(e.target.value) : "")}
+    >
       <option value="">{t.repairs.chooseExecutor}</option>
       {(engineers ?? []).map((e) => (
         <option key={e.id} value={e.id}>
@@ -113,7 +131,11 @@ function RequestActions({ request, me }: { request: RepairRequest; me: Me }) {
         {manage && request.status === "new" && (
           <>
             {executorSelect}
-            <button className={primary} disabled={executor === ""} onClick={() => run(() => status({ status: "accepted", executor_id: executor }))}>
+            <button
+              className={primary}
+              disabled={executor === ""}
+              onClick={() => run(() => status({ status: "accepted", executor_id: executor }))}
+            >
               {t.repairs.accept}
             </button>
           </>
@@ -149,7 +171,12 @@ function RequestActions({ request, me }: { request: RepairRequest; me: Me }) {
         {manage && request.status !== "done" && (
           <label className="flex items-center gap-2 text-sm text-slate-300">
             {t.repairs.stepTime}
-            <input type="datetime-local" className={input} value={stepTime} onChange={(e) => setStepTime(e.target.value)} />
+            <input
+              type="datetime-local"
+              className={input}
+              value={stepTime}
+              onChange={(e) => setStepTime(e.target.value)}
+            />
           </label>
         )}
         {canVoid && (
@@ -211,7 +238,8 @@ function RequestDetail({ id, me }: { id: number; me: Me }) {
         <ul className="space-y-0.5 text-sm">
           {(request.history ?? []).map((h) => (
             <li key={`${h.ts}:${h.action}:${h.recorded_at}`}>
-              <span className="tabular text-slate-400">{formatMoment(h.ts)}</span> · {t.repairs.actions[h.action] ?? h.action} · {h.user_name}
+              <span className="tabular text-slate-400">{formatMoment(h.ts)}</span> ·{" "}
+              {t.repairs.actions[h.action] ?? h.action} · {h.user_name}
               {h.comment ? ` · ${h.comment}` : ""}
               {h.backdated && (
                 <span className="ml-2 rounded bg-amber-500/20 px-1.5 py-0.5 text-xs text-amber-300">
@@ -242,7 +270,8 @@ export function RequestsPanel({ me, focus }: { me: Me; focus: number | null }) {
     queryFn: () => api<RepairRequest[]>(`/repair-requests${query({ open: openOnly ? "true" : undefined })}`),
     refetchInterval: 30_000,
   });
-  const tab = (active: boolean) => `rounded px-3 py-1 text-sm ${active ? "bg-slate-700 text-white" : "text-slate-300 hover:bg-slate-800"}`;
+  const tab = (active: boolean) =>
+    `rounded px-3 py-1 text-sm ${active ? "bg-slate-700 text-white" : "text-slate-300 hover:bg-slate-800"}`;
   return (
     <section className="space-y-3 rounded-xl bg-slate-900 p-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -278,7 +307,13 @@ export function RequestsPanel({ me, focus }: { me: Me; focus: number | null }) {
           </thead>
           <tbody>
             {(requests.data ?? []).map((r) => (
-              <RequestRow key={r.id} request={r} me={me} expanded={expanded === r.id} onToggle={() => setExpanded(expanded === r.id ? null : r.id)} />
+              <RequestRow
+                key={r.id}
+                request={r}
+                me={me}
+                expanded={expanded === r.id}
+                onToggle={() => setExpanded(expanded === r.id ? null : r.id)}
+              />
             ))}
           </tbody>
         </table>
@@ -287,11 +322,24 @@ export function RequestsPanel({ me, focus }: { me: Me; focus: number | null }) {
   );
 }
 
-function RequestRow({ request: r, me, expanded, onToggle }: { request: RepairRequest; me: Me; expanded: boolean; onToggle: () => void }) {
+function RequestRow({
+  request: r,
+  me,
+  expanded,
+  onToggle,
+}: {
+  request: RepairRequest;
+  me: Me;
+  expanded: boolean;
+  onToggle: () => void;
+}) {
   const voided = Boolean(r.voided_at);
   return (
     <>
-      <tr className={`cursor-pointer border-t border-slate-800 align-top hover:bg-slate-800 ${voided ? "text-slate-500" : ""}`} onClick={onToggle}>
+      <tr
+        className={`cursor-pointer border-t border-slate-800 align-top hover:bg-slate-800 ${voided ? "text-slate-500" : ""}`}
+        onClick={onToggle}
+      >
         <td className="tabular px-2 py-2">{r.id}</td>
         <td className="px-2 py-2">
           <div className="font-medium">{r.machine_name}</div>
@@ -309,7 +357,9 @@ function RequestRow({ request: r, me, expanded, onToggle }: { request: RepairReq
         </td>
         <td className="tabular whitespace-nowrap px-2 py-2">{formatMoment(r.failure_ts)}</td>
         <td className="px-2 py-2">{r.executor_name ?? "—"}</td>
-        <td className="tabular whitespace-nowrap px-2 py-2">{r.reaction_s === null ? (voided ? "—" : t.repairs.waiting) : formatSpan(r.reaction_s)}</td>
+        <td className="tabular whitespace-nowrap px-2 py-2">
+          {r.reaction_s === null ? (voided ? "—" : t.repairs.waiting) : formatSpan(r.reaction_s)}
+        </td>
         <td className="tabular whitespace-nowrap px-2 py-2">{restorationText(r)}</td>
       </tr>
       {expanded && (

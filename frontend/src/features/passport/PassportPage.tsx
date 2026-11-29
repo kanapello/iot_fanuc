@@ -1,7 +1,17 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
-import { api, ApiError, getToken, query, type AlarmEpisode, type Interval, type Live, type Machine, type RepairRequest } from "../../api/client";
+import {
+  type AlarmEpisode,
+  ApiError,
+  api,
+  getToken,
+  type Interval,
+  type Live,
+  type Machine,
+  query,
+  type RepairRequest,
+} from "../../api/client";
 import { t } from "../../shared/i18n";
 import { formatDuration, formatTime, percent, STATE_ORDER, stateColor, stateLabel } from "../../shared/states";
 import { useNow } from "../../shared/useLive";
@@ -155,9 +165,15 @@ function TimelineCard({ machineId, live }: { machineId: number; live: Live | nul
   const range: Range = chosen === "shift" && !shift ? "h12" : (chosen ?? (shift ? "shift" : "h12"));
   // the window: the current shift up to its end (what is still ahead stays empty), or the last hours
   const [start, end] =
-    range === "shift" && shift ? [Date.parse(shift.start), Date.parse(shift.end)] : [now - (range === "h24" ? 24 : 12) * 3_600_000, now];
+    range === "shift" && shift
+      ? [Date.parse(shift.start), Date.parse(shift.end)]
+      : [now - (range === "h24" ? 24 : 12) * 3_600_000, now];
   const upTo = Math.min(end, now);
-  const params = query({ machine_id: machineId, from: new Date(start).toISOString(), to: new Date(upTo).toISOString() });
+  const params = query({
+    machine_id: machineId,
+    from: new Date(start).toISOString(),
+    to: new Date(upTo).toISOString(),
+  });
   const { data } = useQuery({
     queryKey: ["passport-timeline", params],
     queryFn: () => api<{ intervals: Interval[]; annotations: Annotation[] }>(`/timeline${params}`),
@@ -180,7 +196,9 @@ function TimelineCard({ machineId, live }: { machineId: number; live: Live | nul
   const elapsed = totals.reduce((sum, x) => sum + x.seconds, 0);
   const current = segments.find((x) => x.s === selected) ?? null;
   const reason = current
-    ? data?.annotations.find((a) => Date.parse(a.start_ts) <= current.s && (a.end_ts === null || Date.parse(a.end_ts) > current.s))
+    ? data?.annotations.find(
+        (a) => Date.parse(a.start_ts) <= current.s && (a.end_ts === null || Date.parse(a.end_ts) > current.s),
+      )
     : undefined;
 
   const pick = (event: React.MouseEvent<HTMLDivElement>) => {
@@ -214,14 +232,20 @@ function TimelineCard({ machineId, live }: { machineId: number; live: Live | nul
         className="relative h-14 cursor-pointer overflow-hidden rounded-lg bg-slate-800"
         style={
           upTo < end
-            ? { backgroundImage: "repeating-linear-gradient(135deg, transparent 0 6px, rgba(148,163,184,0.18) 6px 12px)" }
+            ? {
+                backgroundImage:
+                  "repeating-linear-gradient(135deg, transparent 0 6px, rgba(148,163,184,0.18) 6px 12px)",
+              }
             : undefined
         }
         onClick={pick}
         role="img"
         aria-label={t.passport.timeline}
       >
-        <div className="absolute inset-y-0 left-0 bg-slate-800" style={{ width: `${((upTo - start) / span) * 100}%` }} />
+        <div
+          className="absolute inset-y-0 left-0 bg-slate-800"
+          style={{ width: `${((upTo - start) / span) * 100}%` }}
+        />
         {segments.map((x) => (
           <div
             key={x.s}
@@ -261,7 +285,10 @@ function TimelineCard({ machineId, live }: { machineId: number; live: Live | nul
       <div className="space-y-1 text-base">
         {totals.map((x) => (
           <div key={x.state} className="flex items-center gap-2">
-            <span className="inline-block h-3 w-3 shrink-0 rounded-sm" style={{ backgroundColor: stateColor(x.state) }} />
+            <span
+              className="inline-block h-3 w-3 shrink-0 rounded-sm"
+              style={{ backgroundColor: stateColor(x.state) }}
+            />
             <span className="text-slate-300">{stateLabel(x.state)}</span>
             <span className="tabular ml-auto whitespace-nowrap">
               {formatSpan(x.seconds)} · {percent(elapsed ? x.seconds / elapsed : null)}
@@ -285,7 +312,9 @@ function RequestsCard({ machineId }: { machineId: number }) {
   const alarms = useQuery({
     queryKey: ["passport-alarms", machineId],
     queryFn: () =>
-      api<AlarmEpisode[]>(`/alarms${query({ machine_id: machineId, from: new Date(Date.now() - 86_400_000).toISOString() })}`),
+      api<AlarmEpisode[]>(
+        `/alarms${query({ machine_id: machineId, from: new Date(Date.now() - 86_400_000).toISOString() })}`,
+      ),
     refetchInterval: 30_000,
   });
   const activeAlarms = (alarms.data ?? []).filter((a) => a.active && a.request_id === null && a.code);
@@ -300,7 +329,10 @@ function RequestsCard({ machineId }: { machineId: number }) {
     setBusy(true);
     setError("");
     try {
-      const created = await api<{ id: number }>("/repair-requests", { method: "POST", body: { machine_id: machineId, ...body } });
+      const created = await api<{ id: number }>("/repair-requests", {
+        method: "POST",
+        body: { machine_id: machineId, ...body },
+      });
       setNotice(`${t.passport.created}${created.id}`);
       setOpen(false);
       setDescription("");
@@ -308,7 +340,11 @@ function RequestsCard({ machineId }: { machineId: number }) {
       await client.invalidateQueries({ queryKey: ["passport-requests", machineId] });
       await client.invalidateQueries({ queryKey: ["passport-alarms", machineId] });
     } catch (e) {
-      setError(e instanceof ApiError && e.status === 409 ? t.passport.exists : `${t.common.error}: ${e instanceof Error ? e.message : ""}`);
+      setError(
+        e instanceof ApiError && e.status === 409
+          ? t.passport.exists
+          : `${t.common.error}: ${e instanceof Error ? e.message : ""}`,
+      );
     } finally {
       setBusy(false);
     }
@@ -321,7 +357,8 @@ function RequestsCard({ machineId }: { machineId: number }) {
     }
     void send({ description: description.trim(), failure_ts: failureAt ? new Date(failureAt).toISOString() : null });
   };
-  const field = "w-full rounded-xl border border-slate-600 bg-slate-800 px-3 py-3 text-lg outline-none focus:border-sky-500";
+  const field =
+    "w-full rounded-xl border border-slate-600 bg-slate-800 px-3 py-3 text-lg outline-none focus:border-sky-500";
 
   return (
     <section className="space-y-3 rounded-2xl bg-slate-900 p-4">
@@ -354,11 +391,22 @@ function RequestsCard({ machineId }: { machineId: number }) {
         <form className="space-y-3" onSubmit={submit}>
           <label className="block space-y-1">
             <span className="text-sm text-slate-400">{t.passport.describe}</span>
-            <textarea className={field} rows={3} value={description} onChange={(e) => setDescription(e.target.value)} autoFocus />
+            <textarea
+              className={field}
+              rows={3}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              autoFocus
+            />
           </label>
           <label className="block space-y-1">
             <span className="text-sm text-slate-400">{t.passport.failureAt}</span>
-            <input className={field} type="datetime-local" value={failureAt} onChange={(e) => setFailureAt(e.target.value)} />
+            <input
+              className={field}
+              type="datetime-local"
+              value={failureAt}
+              onChange={(e) => setFailureAt(e.target.value)}
+            />
           </label>
           {error && <p className="text-base text-red-300">{error}</p>}
           <div className="grid grid-cols-2 gap-3">

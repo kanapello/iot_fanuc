@@ -19,8 +19,7 @@ export const setToken = (token: string | null) =>
 /** The sign-in page that comes back here afterwards: the path with its query (a link from Telegram
  * such as /alarms?machine=3&at=... keeps the machine and the episode). A ?token= of a kiosk is not
  * in the address any more: it is taken out when the page loads. LoginPage accepts only a path of this site. */
-export const loginUrl = () =>
-  `/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`;
+export const loginUrl = () => `/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`;
 
 export class ApiError extends Error {
   constructor(
@@ -236,7 +235,9 @@ export async function upload<T>(path: string, file: File): Promise<T> {
 
 /** Download a protected file: the browser cannot send the token with a plain link. */
 export async function download(path: string, filename: string): Promise<void> {
-  const response = await fetch(`/api/v1${path}`, { headers: getToken() ? { Authorization: `Bearer ${getToken()}` } : {} });
+  const response = await fetch(`/api/v1${path}`, {
+    headers: getToken() ? { Authorization: `Bearer ${getToken()}` } : {},
+  });
   if (!response.ok) throw new ApiError(response.status, response.statusText);
   const url = URL.createObjectURL(await response.blob());
   const link = document.createElement("a");
@@ -563,7 +564,14 @@ export interface Overview {
     change: number | null;
   };
   downtime: {
-    reasons: { reason_id: number; name: string; group_name: string | null; color: string | null; duration_s: number; count: number }[];
+    reasons: {
+      reason_id: number;
+      name: string;
+      group_name: string | null;
+      color: string | null;
+      duration_s: number;
+      count: number;
+    }[];
     other_reasons_s: number;
     unexplained: { total_s: number; by_state: Record<string, number> };
   };

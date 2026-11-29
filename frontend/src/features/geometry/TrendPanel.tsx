@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import type { EChartsOption } from "echarts";
 import { useMemo, useState } from "react";
-import { api, query, type Catalog, type Trend, type TrendGroup } from "../../api/client";
+import { api, type Catalog, query, type Trend, type TrendGroup } from "../../api/client";
 import { Chart } from "../../shared/Chart";
 import { t } from "../../shared/i18n";
 import { formatNumber, keysOf, resultLabel } from "./common";
@@ -22,11 +22,15 @@ export function TrendPanel({ machineId, catalog }: { machineId: number; catalog:
   const [key, setKey] = useState("squareness||");
   const group = groups?.find((g) => g.key === groupKey) ?? groups?.[0];
   const options = group
-    ? catalog.parameters.flatMap((p) => keysOf(p, group.plane, catalog).map(([axis, direction]) => ({ code: p.code, axis, direction })))
+    ? catalog.parameters.flatMap((p) =>
+        keysOf(p, group.plane, catalog).map(([axis, direction]) => ({ code: p.code, axis, direction })),
+      )
     : [];
   const current = options.find((o) => `${o.code}|${o.axis ?? ""}|${o.direction ?? ""}` === key) ?? options[0];
   const params =
-    group && current ? query({ group: group.key, parameter: current.code, axis: current.axis, direction: current.direction }) : "";
+    group && current
+      ? query({ group: group.key, parameter: current.code, axis: current.axis, direction: current.direction })
+      : "";
   const { data: trend } = useQuery({
     queryKey: ["ballbar-trend", machineId, params],
     queryFn: () => api<Trend>(`/machines/${machineId}/ballbar/trend${params}`),
@@ -88,7 +92,11 @@ export function TrendPanel({ machineId, catalog }: { machineId: number; catalog:
         </select>
         <span className="text-xs text-slate-400">{t.geometry.trendHint}</span>
       </div>
-      {trend && trend.points.length ? <Chart option={option} height={280} /> : <p className="text-sm text-slate-400">{t.common.noData}</p>}
+      {trend && trend.points.length ? (
+        <Chart option={option} height={280} />
+      ) : (
+        <p className="text-sm text-slate-400">{t.common.noData}</p>
+      )}
       <div className="flex gap-4 text-xs text-slate-400">
         {Object.entries(EVENT_COLORS).map(([kind, color]) => (
           <span key={kind} className="flex items-center gap-1">

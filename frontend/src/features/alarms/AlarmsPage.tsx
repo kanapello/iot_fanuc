@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { EChartsOption } from "echarts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { api, query, type AlarmContext, type AlarmEpisode, type AlarmFrequency } from "../../api/client";
+import { type AlarmContext, type AlarmEpisode, type AlarmFrequency, api, query } from "../../api/client";
 import { Chart } from "../../shared/Chart";
 import { t } from "../../shared/i18n";
 import { NodePicker, useMe, useNodeSelection } from "../../shared/session";
@@ -20,7 +20,12 @@ function AlarmContextView({ episode }: { episode: AlarmEpisode }) {
   });
   const option = useMemo<EChartsOption | null>(() => {
     if (!data?.telemetry.length) return null;
-    const series = (name: string, field: "spindle_load" | "spindle_speed" | "feed_actual", axis: number, color: string) => ({
+    const series = (
+      name: string,
+      field: "spindle_load" | "spindle_speed" | "feed_actual",
+      axis: number,
+      color: string,
+    ) => ({
       name,
       type: "line" as const,
       step: "end" as const,
@@ -57,7 +62,9 @@ function AlarmContextView({ episode }: { episode: AlarmEpisode }) {
   if (isLoading) return <p className="text-sm text-slate-400">{t.common.loading}</p>;
   if (!data || !option) return <p className="text-sm text-slate-400">{t.alarms.noTelemetry}</p>;
   const first = data.telemetry[0];
-  const others = data.events.filter((e) => !(e.type === "alarm_raised" && e.ts === episode.start_ts && e.code === episode.code));
+  const others = data.events.filter(
+    (e) => !(e.type === "alarm_raised" && e.ts === episode.start_ts && e.code === episode.code),
+  );
   return (
     <div className="space-y-2">
       <h4 className="text-sm font-semibold text-slate-300">{t.alarms.before}</h4>
@@ -105,7 +112,9 @@ function FrequencyTable({ rows }: { rows: AlarmFrequency[] }) {
                   <div className="text-xs text-slate-400">{machinePlace(r)}</div>
                 </td>
                 <td className="px-2 py-2 text-right font-semibold">{r.count}</td>
-                <td className="px-2 py-2 text-right">{r.per_day?.toLocaleString("ru-RU", { maximumFractionDigits: 1 }) ?? "—"}</td>
+                <td className="px-2 py-2 text-right">
+                  {r.per_day?.toLocaleString("ru-RU", { maximumFractionDigits: 1 }) ?? "—"}
+                </td>
                 <td className="whitespace-nowrap px-2 py-2 text-right">{formatSpan(r.duration_s)}</td>
                 <td className="px-2 py-2">
                   {r.codes.slice(0, 4).map((c) => (
@@ -164,13 +173,20 @@ export function AlarmsPage() {
   const openRequest = async (e: AlarmEpisode) => {
     setError("");
     try {
-      await api("/repair-requests", { method: "POST", body: { machine_id: e.machine_id, alarm_ts: e.start_ts, alarm_code: e.code } });
-      await Promise.all([client.invalidateQueries({ queryKey: ["alarms"] }), client.invalidateQueries({ queryKey: ["repair-requests"] })]);
+      await api("/repair-requests", {
+        method: "POST",
+        body: { machine_id: e.machine_id, alarm_ts: e.start_ts, alarm_code: e.code },
+      });
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ["alarms"] }),
+        client.invalidateQueries({ queryKey: ["repair-requests"] }),
+      ]);
     } catch (err) {
       setError(err instanceof Error ? err.message : t.common.error);
     }
   };
-  const tab = (active: boolean) => `rounded px-3 py-2 text-sm ${active ? "bg-slate-700 text-white" : "text-slate-300 hover:bg-slate-800"}`;
+  const tab = (active: boolean) =>
+    `rounded px-3 py-2 text-sm ${active ? "bg-slate-700 text-white" : "text-slate-300 hover:bg-slate-800"}`;
 
   return (
     <div className="space-y-4">
@@ -258,7 +274,9 @@ function AlarmRow({
         <td className="px-2 py-2">{e.message ?? "—"}</td>
         <td className="whitespace-nowrap px-2 py-2 text-right">
           {formatSpan(e.duration_s)}
-          {e.active && <span className="ml-2 rounded bg-purple-600 px-1.5 py-0.5 text-xs text-white">{t.alarms.active}</span>}
+          {e.active && (
+            <span className="ml-2 rounded bg-purple-600 px-1.5 py-0.5 text-xs text-white">{t.alarms.active}</span>
+          )}
         </td>
         <td className="whitespace-nowrap px-2 py-2 text-right">
           <span className="space-x-2">

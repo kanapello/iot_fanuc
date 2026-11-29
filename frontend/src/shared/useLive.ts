@@ -14,7 +14,9 @@ export function useLive(): { machines: Record<number, Live>; connected: boolean 
 
     const connect = () => {
       const scheme = window.location.protocol === "https:" ? "wss" : "ws";
-      socket = new WebSocket(`${scheme}://${window.location.host}/ws/live?token=${encodeURIComponent(getToken() ?? "")}`);
+      socket = new WebSocket(
+        `${scheme}://${window.location.host}/ws/live?token=${encodeURIComponent(getToken() ?? "")}`,
+      );
       socket.onopen = () => setConnected(true);
       socket.onmessage = (event) => {
         const message = JSON.parse(event.data);

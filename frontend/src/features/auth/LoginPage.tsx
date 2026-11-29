@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { api, ApiError, setToken } from "../../api/client";
+import { ApiError, api, setToken } from "../../api/client";
 import { t } from "../../shared/i18n";
 
 /** Where to go after signing in: only a page of this site (a QR sticker sends back to /m/<code>). */
@@ -24,7 +24,8 @@ export function LoginPage() {
     }
   };
 
-  const input = "w-full rounded border border-slate-700 bg-slate-800 px-3 py-3 text-lg outline-none focus:border-sky-500";
+  const input =
+    "w-full rounded border border-slate-700 bg-slate-800 px-3 py-3 text-lg outline-none focus:border-sky-500";
   return (
     <div className="flex min-h-full items-center justify-center p-4">
       <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-xl bg-slate-900 p-6 shadow-xl">
@@ -52,7 +53,9 @@ export function LoginPage() {
           />
         </label>
         {error && <p className="text-sm text-red-400">{error}</p>}
-        <button className="w-full rounded bg-sky-600 py-3 text-lg font-semibold hover:bg-sky-500">{t.login.submit}</button>
+        <button className="w-full rounded bg-sky-600 py-3 text-lg font-semibold hover:bg-sky-500">
+          {t.login.submit}
+        </button>
         <p className="text-xs text-slate-500">{t.login.hint}</p>
       </form>
     </div>
