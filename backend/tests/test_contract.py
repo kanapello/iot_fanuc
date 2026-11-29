@@ -42,7 +42,7 @@ def test_valid_event_and_heartbeat(validator: MessageValidator) -> None:
         ({"schema": "event.v1"}, "does not match topic kind"),
         ({"data": {"mode": "MEM"}}, "schema violation at data"),
         ({"data": {"connected": True, "run": "RUNNING"}}, "schema violation at data/run"),
-        ({"data": {"connected": True, "unknown_signal": 1}}, "schema violation at data"),
+        ({"data": {"connected": True, "part_count": -5}}, "schema violation at data/part_count"),
     ],
 )
 def test_invalid_telemetry_is_rejected(validator: MessageValidator, overrides: dict[str, Any], reason: str) -> None:
@@ -50,6 +50,14 @@ def test_invalid_telemetry_is_rejected(validator: MessageValidator, overrides: d
     result = validator.parse("mm/v1/torg/t1/m1/telemetry", json.dumps(body).encode())
     assert isinstance(result, Rejected)
     assert reason in result.reason
+
+
+def test_unknown_telemetry_fields_are_accepted(validator: MessageValidator) -> None:
+    """v1 grows only by optional fields: a newer collector's field reaches an older server (ADR 0013)."""
+    body = make_message("telemetry")
+    body["data"]["unknown_signal"] = 1
+    result = validator.parse("mm/v1/torg/t1/m1/telemetry", json.dumps(body).encode())
+    assert isinstance(result, ParsedMessage) and result.data["unknown_signal"] == 1
 
 
 def test_topic_and_body_must_agree(validator: MessageValidator) -> None:
