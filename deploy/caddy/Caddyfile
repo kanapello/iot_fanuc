@@ -19,6 +19,11 @@
 	# X-Forwarded-* of clients, and {remote_host} is the address the connection came from.
 	@api path /api/* /ws/*
 	handle @api {
+		# originals of ballbar tests (.b5r, PDF) are uploaded through the API: 30 MB is the same limit as
+		# client_max_body_size of frontend/nginx.conf and a little above MM_GEOMETRY_MAX_FILE_MB (25)
+		request_body {
+			max_size 30MB
+		}
 		reverse_proxy api:8000 {
 			header_up X-Real-IP {remote_host}
 		}
