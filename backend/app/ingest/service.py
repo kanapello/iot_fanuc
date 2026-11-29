@@ -165,14 +165,20 @@ class IngestService:
             events = _dedupe([_event_row(m, machine_id(m)) for m in accepted if m.kind == "event"])
             telemetry_inserted = events_inserted = 0
             if telemetry:
-                result = await session.execute(
-                    insert(Telemetry).values(telemetry).on_conflict_do_nothing(index_elements=["msg_id", "ts"])
-                )
-                telemetry_inserted = result.rowcount  # type: ignore[attr-defined]
-                # ingest derives nothing: it only tells the worker which period changed
+                inserted = (
+                    await session.execute(
+                        insert(Telemetry)
+                        .values(telemetry)
+                        .on_conflict_do_nothing(index_elements=["msg_id", "ts"])
+                        .returning(Telemetry.machine_id, Telemetry.ts)
+                    )
+                ).all()
+                telemetry_inserted = len(inserted)
+                # ingest derives nothing: it only tells the worker which period changed. A message delivered
+                # again (from the buffer of a collector) inserts nothing and changes nothing.
                 dirty: dict[int, datetime] = {}
-                for row in telemetry:
-                    dirty[row["machine_id"]] = min(row["ts"], dirty.get(row["machine_id"], row["ts"]))
+                for machine, ts in inserted:
+                    dirty[machine] = min(ts, dirty.get(machine, ts))
                 await mark_dirty(session, dirty)
             if events:
                 result = await session.execute(

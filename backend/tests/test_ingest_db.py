@@ -76,6 +76,26 @@ async def test_redelivery_changes_nothing(service: IngestService, session_factor
     assert await scalar(session_factory, "SELECT received_at FROM telemetry") == received_at
 
 
+async def test_redelivered_batch_does_not_mark_the_timeline(service: IngestService, session_factory: Factory) -> None:
+    """A batch sent again from the buffer of a collector inserts nothing: the worker has nothing to recompute.
+    A new message in the same batch marks the timeline from its own moment, not from the old ones."""
+    await seed_reference(session_factory)
+    old = [make_message("telemetry", seq=n, ts=f"2026-11-16T19:0{n}:00Z") for n in (1, 2)]
+    await service.handle_batch([encode(m) for m in old])
+    async with session_factory() as session, session.begin():
+        await session.execute(text("DELETE FROM timeline_dirty"))  # the worker has processed it
+
+    again = await service.handle_batch([encode(m) for m in old])
+    assert again.telemetry_inserted == 0
+    assert await scalar(session_factory, "SELECT count(*) FROM timeline_dirty") == 0
+
+    new = make_message("telemetry", seq=3, ts="2026-11-16T19:05:00Z")
+    mixed = await service.handle_batch([encode(m) for m in (*old, new)])
+    assert mixed.telemetry_inserted == 1
+    marked = await scalar(session_factory, "SELECT from_ts FROM timeline_dirty")
+    assert marked == datetime(2026, 11, 16, 19, 5, tzinfo=UTC)
+
+
 async def test_invalid_messages_go_to_rejects(service: IngestService, session_factory: Factory) -> None:
     await seed_reference(session_factory)
     good = encode(make_message("telemetry"))
