@@ -1,0 +1,40 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "files": {
+    "includes": ["src/**", "e2e/**", "*.ts", "*.js", "*.json", "*.jsonc"]
+  },
+  "formatter": {
+    "enabled": true,
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 120
+  },
+  "javascript": {
+    "formatter": { "quoteStyle": "double", "semicolons": "always", "trailingCommas": "all" }
+  },
+  "css": {
+    // @tailwind / @apply of Tailwind CSS
+    "parser": { "tailwindDirectives": true }
+  },
+  "assist": { "actions": { "source": { "organizeImports": "on" } } },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "recommended": true,
+      "a11y": {
+        // The screens are made for touch: buttons are never inside a form by accident, overlays close
+        // on a click outside and on Escape, icons are decorative (aria-hidden), the login and the
+        // operator dialogs focus their field on purpose. Turning these on is a separate task.
+        "useButtonType": "off",
+        "useKeyWithClickEvents": "off",
+        "noStaticElementInteractions": "off",
+        "noSvgWithoutTitle": "off",
+        "noAutofocus": "off"
+      },
+      "suspicious": {
+        // index.css: the directives of Tailwind
+        "noUnknownAtRules": { "level": "error", "options": { "ignore": ["tailwind", "apply"] } }
+      }
+    }
+  }
+}

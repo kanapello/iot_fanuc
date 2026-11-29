@@ -69,8 +69,8 @@ function AlarmContextView({ episode }: { episode: AlarmEpisode }) {
         <span className="text-slate-400">{t.alarms.events}: </span>
         {others.length === 0
           ? t.alarms.noEvents
-          : others.map((e, i) => (
-              <span key={i} className="mr-3">
+          : others.map((e) => (
+              <span key={`${e.ts}:${e.type}:${e.code ?? ""}`} className="mr-3">
                 {formatMoment(e.ts)} {t.alarms.eventTypes[e.type] ?? e.type} {e.code ?? ""} {e.message ?? ""}
               </span>
             ))}

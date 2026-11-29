@@ -228,8 +228,8 @@ function DowntimeCard({ downtime }: { downtime: Overview["downtime"] }) {
               <span className="tabular shrink-0 text-slate-300">{hours(r.total)}</span>
             </div>
             <div className="mt-1 flex h-2.5 overflow-hidden rounded bg-slate-800" style={{ width: `${Math.max((r.total / max) * 100, 0.5)}%` }}>
-              {r.parts.map((p, i) => (
-                <div key={i} title={p.title} style={{ width: `${(p.value / (r.total || 1)) * 100}%`, backgroundColor: p.color }} />
+              {r.parts.map((p) => (
+                <div key={p.title} title={p.title} style={{ width: `${(p.value / (r.total || 1)) * 100}%`, backgroundColor: p.color }} />
               ))}
             </div>
           </div>

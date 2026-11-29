@@ -164,7 +164,10 @@ export function AnalyticsPage() {
   const paretoOption = useMemo<EChartsOption>(() => {
     const total = paretoRows.reduce((sum, r) => sum + r.minutes, 0) || 1;
     let running = 0;
-    const cumulative = paretoRows.map((r) => Math.round(((running += r.minutes) / total) * 1000) / 10);
+    const cumulative = paretoRows.map((r) => {
+      running += r.minutes;
+      return Math.round((running / total) * 1000) / 10;
+    });
     return {
       tooltip: { trigger: "axis" },
       grid: { left: 50, right: 50, top: 20, bottom: 90 },

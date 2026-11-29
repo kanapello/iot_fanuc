@@ -56,8 +56,7 @@ export const query = (params: Record<string, string | number | (string | number)
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
     if (value === undefined || value === null || value === "") continue;
-    if (Array.isArray(value)) value.forEach((v) => search.append(key, String(v)));
-    else search.append(key, String(value));
+    for (const item of Array.isArray(value) ? value : [value]) search.append(key, String(item));
   }
   return `?${search.toString()}`;
 };

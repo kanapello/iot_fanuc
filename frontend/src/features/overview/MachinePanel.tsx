@@ -109,7 +109,7 @@ export function MachinePanel({ machine, overview, live, onClose }: { machine: Ov
             const width = ((Date.parse(i.end_ts) - Date.parse(i.start_ts)) / span) * 100;
             return (
               <div
-                key={n}
+                key={`${i.start_ts}:${n}`}
                 className="absolute inset-y-0"
                 title={`${stateLabel(i.state)} · ${formatDuration((Date.parse(i.end_ts) - Date.parse(i.start_ts)) / 1000)}`}
                 style={{ left: `${left}%`, width: `${Math.max(width, 0.15)}%`, backgroundColor: STATE_COLORS[i.state] }}

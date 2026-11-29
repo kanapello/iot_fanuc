@@ -85,6 +85,7 @@ export function TestForm({
   };
 
   const field = (label: string, control: React.ReactNode) => (
+    // biome-ignore lint/a11y/noLabelWithoutControl: the control is passed in and rendered inside the label
     <label className="block space-y-1 text-sm">
       <span className="text-slate-400">{label}</span>
       {control}

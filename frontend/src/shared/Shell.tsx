@@ -76,6 +76,7 @@ export function Shell({ children }: { children?: ReactNode }) {
   const [open, setOpen] = useState(false); // the drawer on a phone
   const location = useLocation();
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the drawer closes when the page changes
   useEffect(() => setOpen(false), [location.pathname]);
   useEffect(() => {
     try {

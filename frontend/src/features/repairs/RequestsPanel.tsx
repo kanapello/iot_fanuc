@@ -209,8 +209,8 @@ function RequestDetail({ id, me }: { id: number; me: Me }) {
       <div>
         <h4 className="mb-1 text-sm font-semibold text-slate-300">{t.repairs.history}</h4>
         <ul className="space-y-0.5 text-sm">
-          {(request.history ?? []).map((h, i) => (
-            <li key={i}>
+          {(request.history ?? []).map((h) => (
+            <li key={`${h.ts}:${h.action}:${h.recorded_at}`}>
               <span className="tabular text-slate-400">{formatMoment(h.ts)}</span> · {t.repairs.actions[h.action] ?? h.action} · {h.user_name}
               {h.comment ? ` · ${h.comment}` : ""}
               {h.backdated && (
