@@ -9,6 +9,8 @@ RUN --mount=type=secret,id=extra_ca,required=false \
 COPY frontend/ ./
 RUN pnpm build
 
-FROM nginx:1.27-alpine
+# The stable branch of nginx (1.27 is no longer updated); fixes Alpine has published since the base image was built
+FROM nginx:1.30-alpine
+RUN apk upgrade --no-cache
 COPY frontend/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist /usr/share/nginx/html
