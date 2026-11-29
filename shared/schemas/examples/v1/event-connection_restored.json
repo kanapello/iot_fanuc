@@ -1,0 +1,14 @@
+{
+  "topic": "mm/v1/demo/plant1/sim04/event",
+  "payload": {
+    "schema": "event.v1",
+    "msg_id": "01a2297a-7569-7786-852f-ffadfe592386",
+    "collector_id": "edge-sim-a",
+    "machine_id": "sim04",
+    "ts": "2026-11-16T19:17:01.000Z",
+    "seq": 751,
+    "data": {
+      "type": "connection_restored"
+    }
+  }
+}
