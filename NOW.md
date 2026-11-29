@@ -35,6 +35,7 @@
 | QR-паспорт станка | #17 | `docs/qr-passport-report.md` |
 | Токены вне журналов, уведомления о бэкапах, `pull_policy` симулятора | #22 | `docs/small-fixes-report.md` |
 | Правки аудита, Biome, e2e-тесты интерфейса (`make e2e`) | #23 | `docs/audit-fixes-report.md` |
+| Цепочка поставок: Dependabot, задача CI `security` | #24 | `docs/security-ci-report.md` |
 
 ## Ждёт владельца проекта
 
@@ -43,8 +44,11 @@
   стойки. Прислать файл `--out` (и фото экранов). До этого этап 0 — «на стойке не проверено».
 - **Защита `main`.** Среда разработки не может менять настройки репозитория. Включить вручную:
   Settings → Branches → правило для `main`: обязательные проверки `backend`, `edge`, `frontend`, `deploy`,
-  `e2e`, `image (backend)`, `image (web)`, `image (edge)`, `image (backup)`; ветка должна быть актуальной; правило — и для
+  `e2e`, `security`, `image (backend)`, `image (web)`, `image (edge)`, `image (backup)`; ветка должна быть актуальной; правило — и для
   администраторов; запрет force push и удаления.
+- **Settings → Code security** (подробно — `docs/security-ci-report.md`, раздел «Владельцу»): включить Dependency
+  graph, Dependabot alerts и Dependabot security updates, Secret scanning и Push protection (защита от отправки
+  секретов), Private vulnerability reporting; в уведомлениях GitHub — получать оповещения Dependabot.
 - **Облачная VM.** Выбрать провайдера в РФ, домен, S3-бакет и пройти `docs/runbooks/cloud-install.md` с чек-листом
   перед первым клиентом.
 - **Бот Telegram.** Создать бота у `@BotFather`, вписать токен и имя в `.env` (runbook, раздел 4) и проверить с
@@ -55,7 +59,7 @@
   разделения цикла — тот же раздел в `docs/cycle-split-report.md`; QR-паспорта — в `docs/qr-passport-report.md`
   (в том числе: оператор по наклейке попадает на экран оператора); облачного развёртывания — в
   `docs/cloud-deploy-report.md`; уведомлений — в `docs/notifications-report.md` (в том числе: технолог и оператор
-  уведомлений не получают); сводки — в `docs/overview-report.md`; мелких правок — в `docs/small-fixes-report.md`; аудита — в `docs/audit-fixes-report.md`.
+  уведомлений не получают); сводки — в `docs/overview-report.md`; мелких правок — в `docs/small-fixes-report.md`; аудита — в `docs/audit-fixes-report.md`; проверок безопасности — в `docs/security-ci-report.md`.
 - **Адрес для QR-наклеек.** В prod (`make prod-up`) он берётся из `MM_DOMAIN`; на сервере за чужим HTTPS-прокси
   задать `MM_PUBLIC_URL` до печати наклеек: ссылка печатается в QR и меняется только перепечаткой.
 

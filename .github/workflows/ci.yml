@@ -6,6 +6,9 @@ on:
   pull_request:
   push:
     branches: [main]
+  # once a week on main: vulnerabilities published since the last change are found without a change
+  schedule:
+    - cron: "17 3 * * 1"
   workflow_dispatch:
 
 concurrency:
@@ -166,3 +169,99 @@ jobs:
           tags: machine-monitor/${{ matrix.image }}:ci
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+  # Supply chain (docs/security-ci-report.md): known vulnerabilities of the locked dependencies
+  # (osv-scanner, exceptions with reasons in .github/osv-scanner.toml) and of the four built images
+  # (Trivy: fails on CRITICAL and HIGH that have a fixed version, the rest goes to the report), a
+  # CycloneDX SBOM of each image, secrets in the whole git history (gitleaks, default rules).
+  # Tool versions and checksums are pinned here.
+  security:
+    name: security
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TRIVY_VERSION: 0.76.2
+      TRIVY_SHA256: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
+      OSV_SCANNER_VERSION: 2.7.1
+      OSV_SCANNER_SHA256: fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+      # the vulnerability database of Trivy: the mirror first, GitHub's registry if it is not available
+      TRIVY_DB_REPOSITORY: mirror.gcr.io/aquasec/trivy-db:2,ghcr.io/aquasecurity/trivy-db:2
+      TRIVY_JAVA_DB_REPOSITORY: mirror.gcr.io/aquasec/trivy-java-db:1,ghcr.io/aquasecurity/trivy-java-db:1
+      TRIVY_CACHE_DIR: ${{ github.workspace }}/.trivy-cache
+      REPORTS: ${{ github.workspace }}/security-reports
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # gitleaks reads every commit
+      - name: tools (pinned versions, checked against SHA-256)
+        run: |
+          bin="$RUNNER_TEMP/bin" && mkdir -p "$bin" "$REPORTS" && cd "$RUNNER_TEMP"
+          base=https://github.com
+          curl -fsSL -o trivy.tgz "$base/aquasecurity/trivy/releases/download/v$TRIVY_VERSION/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          curl -fsSL -o gitleaks.tgz "$base/gitleaks/gitleaks/releases/download/v$GITLEAKS_VERSION/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSL -o "$bin/osv-scanner" "$base/google/osv-scanner/releases/download/v$OSV_SCANNER_VERSION/osv-scanner_linux_amd64"
+          printf '%s  %s\n' "$TRIVY_SHA256" trivy.tgz "$GITLEAKS_SHA256" gitleaks.tgz "$OSV_SCANNER_SHA256" "$bin/osv-scanner" \
+            | sha256sum --check --strict
+          tar -xzf trivy.tgz -C "$bin" trivy && tar -xzf gitleaks.tgz -C "$bin" gitleaks && chmod +x "$bin/osv-scanner"
+          echo "$bin" >> "$GITHUB_PATH"
+
+      - name: secrets in the git history (gitleaks)
+        run: |
+          gitleaks git --no-banner --redact --exit-code 1 \
+            --report-format sarif --report-path "$REPORTS/gitleaks.sarif" .
+
+      - name: locked dependencies (osv-scanner)
+        run: |
+          status=0
+          osv-scanner scan source --config .github/osv-scanner.toml \
+            -L backend/uv.lock -L edge/uv.lock -L frontend/pnpm-lock.yaml \
+            --format markdown --output-file "$REPORTS/dependencies.md" || status=$?
+          { echo "## Dependencies (osv-scanner)"; cat "$REPORTS/dependencies.md"; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+      - uses: docker/setup-buildx-action@v4
+      - name: build image backend
+        uses: docker/build-push-action@v7
+        with: { context: ., file: backend/Dockerfile, load: true, tags: "machine-monitor/backend:scan", cache-from: "type=gha,scope=backend" }
+      - name: build image web
+        uses: docker/build-push-action@v7
+        with: { context: ., file: frontend/Dockerfile, load: true, tags: "machine-monitor/web:scan", cache-from: "type=gha,scope=web" }
+      - name: build image edge
+        uses: docker/build-push-action@v7
+        with: { context: ., file: edge/Dockerfile, load: true, tags: "machine-monitor/edge:scan", cache-from: "type=gha,scope=edge" }
+      - name: build image backup
+        uses: docker/build-push-action@v7
+        with: { context: ., file: deploy/backup/Dockerfile, load: true, tags: "machine-monitor/backup:scan", cache-from: "type=gha,scope=backup" }
+
+      - name: images (Trivy) and their SBOMs (CycloneDX)
+        run: |
+          trivy image --download-db-only --quiet
+          failed=""
+          echo "## Images (Trivy)" >> "$GITHUB_STEP_SUMMARY"
+          for image in backend web edge backup; do
+            ref="machine-monitor/$image:scan"
+            trivy image --skip-db-update --quiet --format cyclonedx --output "$REPORTS/sbom-$image.cdx.json" "$ref"
+            # everything found, for the report
+            trivy image --skip-db-update --quiet --scanners vuln --format table \
+              --output "$REPORTS/vulnerabilities-$image.txt" "$ref"
+            # the gate: CRITICAL and HIGH that have a fixed version
+            if trivy image --skip-db-update --quiet --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed \
+                --exit-code 1 --format table --output "$REPORTS/gate-$image.txt" "$ref"; then
+              echo "- **$image**: no CRITICAL/HIGH with a fix" >> "$GITHUB_STEP_SUMMARY"
+            else
+              failed="$failed $image"
+              { echo "- **$image**: CRITICAL/HIGH with a fix"; echo '```'; cat "$REPORTS/gate-$image.txt"; echo '```'; } \
+                >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+          if [ -n "$failed" ]; then echo "::error::fixable CRITICAL/HIGH vulnerabilities in:$failed"; exit 1; fi
+
+      - name: reports and SBOMs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: security-reports
+          path: security-reports/
+          retention-days: 30

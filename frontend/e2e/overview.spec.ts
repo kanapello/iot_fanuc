@@ -7,7 +7,10 @@ test("overview: cards, machines now, the machine panel and «Открыть ст
   for (const title of ["Загрузка", "OEE", "Производительность", "Доступность"]) {
     const card = page.locator("section", { has: page.getByRole("heading", { name: title, exact: true }) });
     await expect(card).toBeVisible();
-    await expect(card.getByText(/\d+[.,]\d%/).first()).toBeVisible(); // a value, not "—"
+    // utilization always has a value; OEE and its parts are "—" while the period so far is all planned
+    // breaks (just after midnight the night shift has its break), so either a number or "—" is right
+    const value = title === "Загрузка" ? /^\d+[.,]\d%$/ : /^(\d+[.,]\d%|—)$/;
+    await expect(card.getByText(value).first()).toBeVisible();
   }
   for (const title of ["Выпуск", "Простои по причинам", "Загрузка ниже обычной", "Циклы медленнее нормы"]) {
     await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
