@@ -1,0 +1,40 @@
+# Dependency updates once a week (Monday). Minor and patch updates of one ecosystem come as one grouped
+# pull request; a major update comes alone, so that it can be read and tested on its own.
+# Every pull request goes through the usual CI, the security job included.
+version: 2
+updates:
+  - package-ecosystem: uv
+    directories: ["/backend", "/edge"]
+    schedule: { interval: weekly, day: monday, time: "06:00", timezone: Europe/Moscow }
+    open-pull-requests-limit: 5
+    commit-message: { prefix: "build(deps)" }
+    groups:
+      python-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm  # pnpm-lock.yaml of the frontend
+    directory: /frontend
+    schedule: { interval: weekly, day: monday, time: "06:00", timezone: Europe/Moscow }
+    open-pull-requests-limit: 5
+    commit-message: { prefix: "build(deps)" }
+    groups:
+      frontend-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker  # base images of the four Dockerfiles
+    directories: ["/backend", "/edge", "/frontend", "/deploy/backup"]
+    schedule: { interval: weekly, day: monday, time: "06:00", timezone: Europe/Moscow }
+    open-pull-requests-limit: 5
+    commit-message: { prefix: "build(docker)" }
+    groups:
+      base-images-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday, time: "06:00", timezone: Europe/Moscow }
+    open-pull-requests-limit: 5
+    commit-message: { prefix: "ci(deps)" }
+    groups:
+      actions:
+        patterns: ["*"]
