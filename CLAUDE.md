@@ -31,8 +31,8 @@
 - Edge: Python 3.12, ctypes, paho-mqtt, SQLite, pydantic; образ Docker (Linux). Сборка `.exe` для Windows (PyInstaller) пока не сделана.
 - Frontend: React 18 + TypeScript + Vite, pnpm, TanStack Query, react-router-dom, Tailwind, ECharts. API-клиент пока написан вручную (`frontend/src/api/client.ts`): генерация из OpenAPI — когда у маршрутов появятся модели ответов.
 - БД: PostgreSQL 16 + TimescaleDB. Кэш/live: Redis 7. Брокер: Mosquitto 2.
-- Качество: `ruff` (lint+format), `mypy --strict` для `backend/app` и `edge/collector`, `pytest`, `testcontainers` для интеграционных тестов; фронтенд — проверка типов `tsc` и сборка. Модульных и e2e-тестов фронтенда, линтера JS и pre-commit пока нет — не ссылаться на них, пока не добавлены.
-- CI — GitHub Actions (`.github/workflows/ci.yml`): backend (ruff, mypy, pytest), edge (ruff, mypy, pytest), frontend (сборка), deploy (compose-файлы, Caddyfile, shellcheck), сборка Docker-образов. Pull request сливается в `main` только с зелёными проверками.
+- Качество: `ruff` (lint+format), `mypy --strict` для `backend/app` и `edge/collector`, `pytest`, `testcontainers` для интеграционных тестов; фронтенд — проверка типов `tsc`, сборка, Biome (lint + format) и e2e-тесты Playwright (`frontend/e2e`, `make e2e`). Модульных тестов фронтенда и pre-commit пока нет — не ссылаться на них, пока не добавлены.
+- CI — GitHub Actions (`.github/workflows/ci.yml`): backend (ruff, mypy, pytest), edge (ruff, mypy, pytest), frontend (Biome, сборка), e2e (Playwright против стека dev с короткой историей), deploy (compose-файлы, Caddyfile, shellcheck), сборка Docker-образов. Pull request сливается в `main` только с зелёными проверками.
 
 ## Команды (Makefile — поддерживать)
 
@@ -45,7 +45,8 @@ make ps
 make migrate       # alembic upgrade head
 make psql
 make test          # все тесты backend + edge + frontend (frontend — проверка типов)
-make lint          # ruff, mypy, tsc
+make lint          # ruff, mypy, tsc, Biome
+make e2e           # тесты интерфейса (Playwright) на свежем стеке dev с 2 ч истории; keep=1 — не останавливать
 make format        # ruff format + ruff check --fix
 make recalc from=<iso> [to=<iso>] [m=<machine_id>]   # пересчёт таймлайна и OEE
 
@@ -66,6 +67,7 @@ make prod-drop-demo                          # удалить «Демо-пре�
 - **Симулятор — основной инструмент проверки.** `edge/collector/drivers/simulator.py` поддерживает сценарии (YAML в `edge/scenarios/`): нормальная работа, частые простои, авария, обрыв связи, сброс счётчика деталей, смена программы. Опоздавшие данные из буфера проверяются тестами буфера edge и сквозными тестами backend (перезапуск коллектора с непустым буфером).
 - Для таймлайна и OEE — **golden-тесты**: сценарий → ожидаемые интервалы и метрики (`backend/tests/golden/`). Любое изменение правил/формул должно проходить golden-тесты или явно обновлять эталоны с объяснением.
 - Интеграционные тесты на реальном PostgreSQL+TimescaleDB через testcontainers, без моков БД.
+- **Правишь экран — запусти `make e2e`** (и добавь сценарий, если меняется поведение: `frontend/e2e/`).
 - Перед завершением этапа: `make lint && make test` зелёные, `make up` поднимается с нуля на чистых томах, CI на pull request зелёный.
 
 ## Edge-коллектор: важные детали
