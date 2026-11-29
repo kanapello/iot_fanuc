@@ -1,0 +1,14 @@
+{
+  "topic": "mm/v1/demo/plant1/sim04/telemetry",
+  "payload": {
+    "schema": "telemetry.v1",
+    "msg_id": "01a2297a-7568-7de3-8a39-a4d5168e7efa",
+    "collector_id": "edge-sim-a",
+    "machine_id": "sim04",
+    "ts": "2026-11-16T19:15:00.000Z",
+    "seq": 738,
+    "data": {
+      "connected": false
+    }
+  }
+}

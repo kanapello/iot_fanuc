@@ -1,0 +1,20 @@
+{
+  "topic": "mm/v1/demo/plant1/collector/edge-sim-a/heartbeat",
+  "payload": {
+    "schema": "heartbeat.v1",
+    "msg_id": "01a2297a-9f00-730a-8cee-d78e6c037a81",
+    "collector_id": "edge-sim-a",
+    "ts": "2026-11-16T19:00:45.000Z",
+    "seq": 5823,
+    "data": {
+      "version": "0.4.0",
+      "uptime_s": 3600.4,
+      "epoch": "0192f3b4-7c1e-7a3d-9f00-1a2b3c4d0e0f",
+      "machines": {
+        "sim01": true,
+        "sim02": true,
+        "sim03": false
+      }
+    }
+  }
+}

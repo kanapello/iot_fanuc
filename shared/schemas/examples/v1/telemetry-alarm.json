@@ -1,0 +1,29 @@
+{
+  "topic": "mm/v1/demo/plant1/sim03/telemetry",
+  "payload": {
+    "schema": "telemetry.v1",
+    "msg_id": "01a2297a-7506-7c8f-bc55-697ce0e57167",
+    "collector_id": "edge-sim-a",
+    "machine_id": "sim03",
+    "ts": "2026-11-16T19:12:00.000Z",
+    "seq": 615,
+    "data": {
+      "connected": true,
+      "mode": "MEM",
+      "aut_code": 1,
+      "run_code": 1,
+      "alarm_code": 1,
+      "emergency_code": 0,
+      "run": "STOP",
+      "motion": false,
+      "emergency": false,
+      "alarm": true,
+      "program": "O3100",
+      "program_name": "O3100",
+      "feed_actual": 0.0,
+      "spindle_speed": 0.0,
+      "spindle_load": 0.0,
+      "part_count": 52
+    }
+  }
+}

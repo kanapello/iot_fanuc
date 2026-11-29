@@ -1,0 +1,15 @@
+{
+  "topic": "mm/v1/demo/plant1/sim05/event",
+  "payload": {
+    "schema": "event.v1",
+    "msg_id": "01a2297a-75c2-73ba-8754-322417eb0be0",
+    "collector_id": "edge-sim-a",
+    "machine_id": "sim05",
+    "ts": "2026-11-16T19:16:40.000Z",
+    "seq": 816,
+    "data": {
+      "type": "program_changed",
+      "code": "O6002"
+    }
+  }
+}

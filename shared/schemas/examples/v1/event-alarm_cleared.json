@@ -1,0 +1,17 @@
+{
+  "topic": "mm/v1/demo/plant1/sim03/event",
+  "payload": {
+    "schema": "event.v1",
+    "msg_id": "01a2297a-750f-7f1d-af68-c07f46286969",
+    "collector_id": "edge-sim-a",
+    "machine_id": "sim03",
+    "ts": "2026-11-16T19:14:30.000Z",
+    "seq": 632,
+    "data": {
+      "type": "alarm_cleared",
+      "code": "SV0401",
+      "message": "V-READY OFF",
+      "category": "servo"
+    }
+  }
+}

@@ -11,7 +11,7 @@
     "data": {
       "type": "object",
       "required": ["connected"],
-      "additionalProperties": false,
+      "$comment": "Unknown fields are allowed (ignored by the server): v1 grows only by optional fields, and a collector with a newer field must still be accepted by an older server (ADR 0013). The collector itself sends only the fields listed here (edge contract test).",
       "properties": {
         "connected": { "type": "boolean" },
         "mode": {
