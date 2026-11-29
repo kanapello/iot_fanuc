@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from conftest import FakeClock
 
-from collector.config import load_config
+from collector.config import SimulatorMachine, load_config
 from collector.drivers.base import DriverConnectionError
 from collector.drivers.simulator import DEFAULT_SCENARIOS_DIR, Scenario, SimulatorDriver, load_scenario
 
@@ -137,6 +137,11 @@ def test_bundled_scenarios_and_configs_are_valid() -> None:
     assert 5 <= len(simulated) <= 8
     assert len({site for _, site, _, _ in simulated}) == 2 and len({m for *_, m in simulated}) == len(simulated)
     assert load_config(EDGE_DIR / "config.example.yaml").machines[0].driver == "fanuc_focas"
+    # the stack of the interface tests (make e2e): the same machines, a short history
+    for x in ("a", "b"):
+        e2e, dev = load_config(EDGE_DIR / f"config.e2e.{x}.yaml"), load_config(EDGE_DIR / f"config.sim.{x}.yaml")
+        assert [m.id for m in e2e.machines] == [m.id for m in dev.machines]
+        assert all(isinstance(m, SimulatorMachine) and m.backfill_hours <= 2 for m in e2e.machines)
 
 
 def test_anchored_simulator_survives_a_restart(clock: FakeClock) -> None:

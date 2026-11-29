@@ -80,8 +80,43 @@ jobs:
           cache: pnpm
           cache-dependency-path: frontend/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+      - name: lint and format (Biome)
+        run: pnpm lint
       - name: build (tsc + vite)
         run: pnpm build
+      - name: type check of the e2e tests
+        run: pnpm exec tsc --noEmit -p e2e
+
+  # Interface tests (Playwright, Chromium) against the dev stack with 2 hours of simulated history:
+  # make e2e builds the images, starts deploy/docker-compose.e2e.yml, runs frontend/e2e and stops it.
+  e2e:
+    name: e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - name: Chromium and its system libraries
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile && pnpm exec playwright install --with-deps chromium
+      - name: make e2e
+        run: make e2e
+      - name: screenshots and traces of failed tests
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-results
+          path: |
+            frontend/test-results/
+            frontend/playwright-report/
+          retention-days: 14
 
   deploy:
     name: deploy
