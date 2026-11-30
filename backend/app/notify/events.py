@@ -27,6 +27,12 @@ EVENT_TYPES: dict[str, EventType] = {
     "repair_status": EventType(frozenset({"admin", "master"}), False),
     "maintenance_due": EventType(frozenset({"service"}), False),
     "backup": EventType(frozenset({"service"}), True, installation=True),  # nightly backup, restore check
+    # the installation itself (ADR 0015): data arrives late, a collector's buffer grows, the worker does not
+    # keep up, a collector is older than supported
+    "ingest_lag": EventType(frozenset({"service"}), True, installation=True),
+    "collector_buffer": EventType(frozenset({"service"}), True, installation=True),
+    "worker_lag": EventType(frozenset({"service"}), True, installation=True),
+    "collector_version": EventType(frozenset({"service"}), True, installation=True),
 }
 
 WARNINGS = {2: "низкий заряд батареи", 3: "неисправность вентилятора"}
@@ -131,6 +137,63 @@ def backup_restored(kind: str) -> str:
     if kind == "stale":
         return "✅ Восстановлено: свежий бэкап базы есть"
     return "✅ Восстановлено: ночной бэкап базы выполнен"
+
+
+def _seconds(value: float) -> str:
+    return f"{value / 60:.0f} мин" if value >= 120 else f"{value:.0f} с"
+
+
+def ingest_lag(collector: dict[str, Any], lag_s: float | None, minutes: float) -> str:
+    place = collector_place(collector)
+    if lag_s is None:
+        what = f"данных нет дольше {minutes:.0f} мин, хотя коллектор на связи"
+    else:
+        what = f"данные приходят с опозданием {_seconds(lag_s)} дольше {minutes:.0f} мин"
+    return f"🐢 Задержка приёма — коллектор «{collector['name']}» ({place}): {what}"
+
+
+def ingest_lag_restored(collector: dict[str, Any]) -> str:
+    return f"✅ Восстановлено: данные коллектора «{collector['name']}» ({collector_place(collector)}) приходят вовремя"
+
+
+def collector_buffer(collector: dict[str, Any], minutes: float) -> str:
+    return (
+        f"📦 Буфер коллектора «{collector['name']}» ({collector_place(collector)}): {collector['buffer_size']} "
+        f"сообщений дольше {minutes:.0f} мин — данные копятся и не уходят на сервер"
+    )
+
+
+def collector_buffer_restored(collector: dict[str, Any]) -> str:
+    return (
+        f"✅ Восстановлено: буфер коллектора «{collector['name']}» ({collector_place(collector)}) "
+        f"разгружен: {collector['buffer_size'] or 0} сообщений"
+    )
+
+
+def worker_lag(worker: dict[str, Any], minutes: float) -> str:
+    reasons = []
+    if worker["slow"]:
+        reasons.append(f"такт {worker['tick_s']:.0f} с дольше {minutes:.0f} мин")
+    if worker["queue_late"]:
+        reasons.append(
+            f"пересчёта таймлайна ждут {worker['queue_machines']} станк. уже {_seconds(worker['queue_wait_s'])}"
+        )
+    return "⏱ Воркер не успевает: " + "; ".join(reasons) + "\nЖурнал: make prod-logs s=worker"
+
+
+def worker_restored(worker: dict[str, Any]) -> str:
+    return f"✅ Восстановлено: воркер успевает (такт {worker['tick_s'] or 0:.1f} с)"
+
+
+def collector_version(collector: dict[str, Any], minimum: str) -> str:
+    return (
+        f"⬆️ Коллектор «{collector['name']}» ({collector_place(collector)}): версия {collector['version']} "
+        f"ниже минимально поддерживаемой {minimum} — обновите коллектор"
+    )
+
+
+def collector_version_restored(collector: dict[str, Any]) -> str:
+    return f"✅ Восстановлено: коллектор «{collector['name']}» обновлён до версии {collector['version']}"
 
 
 def restored(event_type: str, subject: dict[str, Any], detail: str | None = None) -> str:
