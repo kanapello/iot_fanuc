@@ -85,6 +85,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: lint and format (Biome)
         run: pnpm lint
+      - name: unit tests (vitest)
+        run: pnpm test
       - name: build (tsc + vite)
         run: pnpm build
       - name: type check of the e2e tests

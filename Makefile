@@ -46,8 +46,8 @@ test-backend:
 test-edge:
 	cd edge && uv run pytest -q
 
-test-frontend:  ## no unit tests yet: type check only
-	cd frontend && pnpm install --frozen-lockfile && pnpm typecheck
+test-frontend:  ## type check and unit tests (vitest: shared/format.ts)
+	cd frontend && pnpm install --frozen-lockfile && pnpm typecheck && pnpm test
 
 lint:
 	cd backend && uv run ruff check . && uv run ruff format --check . && uv run mypy app

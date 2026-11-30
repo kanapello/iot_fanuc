@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, type Machine, type Me, query } from "../../api/client";
+import { number } from "../../shared/format";
 import { t } from "../../shared/i18n";
 import { useMe } from "../../shared/session";
 import { firstNode, inputClass, NodeForm, type NodeValue } from "./NodeForm";
@@ -227,7 +228,7 @@ function Cell({
     if (column.type === "select") return <>{column.options?.find((o) => o.value === value)?.label ?? value ?? "—"}</>;
     if (column.type === "json") return <code className="text-xs">{JSON.stringify(value)}</code>;
     if (column.key === "valid_from" && value) return <>{new Date(value).toLocaleString("ru-RU")}</>;
-    if (column.type === "minutes") return <>{value == null ? c_auto : (value / 60).toLocaleString("ru-RU")}</>;
+    if (column.type === "minutes") return <>{value == null ? c_auto : number(value / 60, 2)}</>;
     if (column.key === "color") {
       return (
         <span className="flex items-center gap-2">

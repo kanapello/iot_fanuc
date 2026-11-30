@@ -12,10 +12,11 @@ import {
   query,
   type RepairRequest,
 } from "../../api/client";
+import { clock, duration, number, percent } from "../../shared/format";
 import { t } from "../../shared/i18n";
-import { formatDuration, formatTime, percent, STATE_ORDER, stateColor, stateLabel } from "../../shared/states";
+import { formatTime, STATE_ORDER, stateColor, stateLabel } from "../../shared/states";
 import { useNow } from "../../shared/useLive";
-import { formatMoment, formatSpan, RequestStatusChip } from "../repairs/common";
+import { formatMoment, RequestStatusChip } from "../repairs/common";
 
 // Phone first: one column, large type, touch targets of at least 48 px, nothing that needs hover.
 const action = "min-h-[56px] rounded-xl px-4 text-lg font-semibold active:scale-[0.99] disabled:opacity-50";
@@ -107,7 +108,12 @@ function StatusCard({ live }: { live: Live | null }) {
     <section className="rounded-2xl p-5 text-white" style={{ backgroundColor: stateColor(state) }}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-4">
         <span className="text-4xl font-extrabold uppercase tracking-wide">{stateLabel(state)}</span>
-        {seconds !== null && <span className="tabular text-3xl font-bold">{formatDuration(seconds)}</span>}
+        {seconds !== null && (
+          <span className="tabular text-3xl font-bold" title={t.units.clock}>
+            {clock(seconds)}
+            <span className="ml-1 align-baseline text-sm font-normal opacity-80">{t.units.clock}</span>
+          </span>
+        )}
       </div>
       {live?.reason && (
         <div className="mt-1 text-lg font-semibold">
@@ -128,13 +134,13 @@ function ShiftTiles({ live }: { live: Live }) {
   const shift = live.shift!;
   const cycle = live.last_cycle;
   const tiles: [string, string, string?][] = [
-    [t.passport.parts, `${shift.good_parts} / ${shift.plan_now ?? "—"}`],
+    [t.passport.parts, `${number(shift.good_parts)} / ${number(shift.plan_now)}`],
     [t.passport.oee, percent(shift.oee)],
-    [t.passport.scrap, String(shift.scrap_parts)],
+    [t.passport.scrap, number(shift.scrap_parts)],
     [
       t.passport.lastCycle,
-      cycle ? formatDuration(cycle.duration_s) : "—",
-      cycle ? `${t.passport.norm} ${cycle.norm_s != null ? formatDuration(cycle.norm_s) : "—"}` : undefined,
+      cycle ? duration(cycle.duration_s, true) : "—",
+      cycle ? `${t.passport.norm} ${duration(cycle.norm_s, true)}` : undefined,
     ],
   ];
   return (
@@ -267,7 +273,7 @@ function TimelineCard({ machineId, live }: { machineId: number; live: Live | nul
         <div className="rounded-xl bg-slate-800 p-3 text-base">
           <div className="flex items-center gap-2 font-semibold">
             <span className="inline-block h-4 w-4 rounded" style={{ backgroundColor: stateColor(current.state) }} />
-            {stateLabel(current.state)} · {formatSpan((current.e - current.s) / 1000)}
+            {stateLabel(current.state)} · {duration((current.e - current.s) / 1000)}
           </div>
           <div className="tabular text-slate-300">
             {formatTime(current.s)}–{formatTime(current.e)}
@@ -291,7 +297,7 @@ function TimelineCard({ machineId, live }: { machineId: number; live: Live | nul
             />
             <span className="text-slate-300">{stateLabel(x.state)}</span>
             <span className="tabular ml-auto whitespace-nowrap">
-              {formatSpan(x.seconds)} · {percent(elapsed ? x.seconds / elapsed : null)}
+              {duration(x.seconds)} · {percent(elapsed ? x.seconds / elapsed : null)}
             </span>
           </div>
         ))}

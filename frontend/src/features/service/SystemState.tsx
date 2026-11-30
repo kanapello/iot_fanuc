@@ -1,22 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { api, type BackupRun, type SystemState as State } from "../../api/client";
+import { count, duration, number } from "../../shared/format";
 import { t } from "../../shared/i18n";
 import { formatMoment } from "../repairs/common";
 
 const s = t.system;
 
-/** 75 -> "75 с", 400 -> "7 мин", 9000 -> "2.5 ч". */
-export function duration(seconds: number): string {
-  if (seconds < 120) return `${seconds.toLocaleString("ru-RU", { maximumFractionDigits: 1 })} ${s.sec}`;
-  if (seconds < 7200) return `${Math.round(seconds / 60)} ${s.min}`;
-  return `${(seconds / 3600).toLocaleString("ru-RU", { maximumFractionDigits: 1 })} ${s.h}`;
-}
-
 function ago(iso: string | null, now: string): string {
   if (!iso) return "—";
   const seconds = Math.max(0, (Date.parse(now) - Date.parse(iso)) / 1000);
-  return s.ago.replace("{t}", duration(Math.round(seconds)));
+  return s.ago.replace("{t}", duration(seconds));
 }
 
 /** Text in red when something is wrong: the same judgement as the notifications. */
@@ -64,7 +58,7 @@ export function SystemStatePanel() {
           label={s.ingest}
           bad={data.collectors.some((c) => c.late)}
           value={data.ingest.lag_s === null ? s.noData : duration(data.ingest.lag_s)}
-          hint={s.ingestHint.replace("{s}", String(limits.ingest_lag_s))}
+          hint={s.ingestHint.replace("{s}", duration(limits.ingest_lag_s))}
         />
         <Metric
           label={s.worker}
@@ -73,21 +67,21 @@ export function SystemStatePanel() {
           hint={
             worker.last_tick_at
               ? `${ago(worker.last_tick_at, now)} · ${s.workerHint
-                  .replace("{s}", String(limits.worker_tick_s))
-                  .replace("{n}", String(worker.machines ?? 0))}`
+                  .replace("{s}", duration(limits.worker_tick_s))
+                  .replace("{n}", count(worker.machines ?? 0, t.words.machines))}`
               : s.workerNever
           }
         />
         <Metric
           label={s.queue}
           bad={worker.queue_late}
-          value={worker.queue_machines === 0 ? s.queueEmpty : String(worker.queue_machines)}
+          value={worker.queue_machines === 0 ? s.queueEmpty : number(worker.queue_machines)}
           hint={
             worker.queue_wait_s === null
               ? ""
               : s.queueWait
-                  .replace("{n}", String(worker.queue_machines))
-                  .replace("{wait}", duration(Math.round(worker.queue_wait_s)))
+                  .replace("{n}", count(worker.queue_machines, t.words.machines))
+                  .replace("{wait}", duration(worker.queue_wait_s))
           }
         />
         <Metric
@@ -133,7 +127,7 @@ export function SystemStatePanel() {
                     </Flag>
                   </td>
                   <td className="px-2 py-2 text-right">
-                    <Flag bad={c.buffer_high}>{c.buffer_size ?? "—"}</Flag>
+                    <Flag bad={c.buffer_high}>{number(c.buffer_size)}</Flag>
                   </td>
                   <td className="px-2 py-2 text-right">
                     <Flag bad={c.late}>{c.lag_s === null ? (c.online ? s.noData : "—") : duration(c.lag_s)}</Flag>

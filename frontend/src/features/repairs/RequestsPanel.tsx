@@ -1,17 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, type Machine, type Me, query, type RepairRequest } from "../../api/client";
+import { duration } from "../../shared/format";
 import { t } from "../../shared/i18n";
-import {
-  button,
-  formatMoment,
-  formatSpan,
-  input,
-  localInputNow,
-  machinePlace,
-  primary,
-  RequestStatusChip,
-} from "./common";
+import { button, formatMoment, input, localInputNow, machinePlace, primary, RequestStatusChip } from "./common";
 
 const refreshRequests = (client: ReturnType<typeof useQueryClient>) =>
   Promise.all([
@@ -258,7 +250,7 @@ function RequestDetail({ id, me }: { id: number; me: Me }) {
 function restorationText(request: RepairRequest) {
   if (request.voided_at) return "—";
   if (request.restoration_s === null) return t.repairs.notRestored;
-  return request.restoration_s === 0 ? t.repairs.noDowntime : formatSpan(request.restoration_s);
+  return request.restoration_s === 0 ? t.repairs.noDowntime : duration(request.restoration_s);
 }
 
 export function RequestsPanel({ me, focus }: { me: Me; focus: number | null }) {
@@ -358,7 +350,7 @@ function RequestRow({
         <td className="tabular whitespace-nowrap px-2 py-2">{formatMoment(r.failure_ts)}</td>
         <td className="px-2 py-2">{r.executor_name ?? "—"}</td>
         <td className="tabular whitespace-nowrap px-2 py-2">
-          {r.reaction_s === null ? (voided ? "—" : t.repairs.waiting) : formatSpan(r.reaction_s)}
+          {r.reaction_s === null ? (voided ? "—" : t.repairs.waiting) : duration(r.reaction_s)}
         </td>
         <td className="tabular whitespace-nowrap px-2 py-2">{restorationText(r)}</td>
       </tr>

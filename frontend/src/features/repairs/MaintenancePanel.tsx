@@ -1,10 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, type Machine, type MaintenancePlan, type MaintenanceRecord, type Me } from "../../api/client";
+import { number } from "../../shared/format";
 import { t } from "../../shared/i18n";
 import { button, formatDay, formatMoment, input, machinePlace, PlanStatusChip, primary } from "./common";
 
-const hours = (value: number) => value.toLocaleString("ru-RU", { maximumFractionDigits: 1 });
+const hours = (value: number) => number(value, 1);
 const refresh = (client: ReturnType<typeof useQueryClient>) =>
   Promise.all([
     client.invalidateQueries({ queryKey: ["maintenance"] }),

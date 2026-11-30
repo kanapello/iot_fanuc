@@ -4,18 +4,11 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, type Interval, type Machine, type OeeRow, type ParetoRow, query, type Shift } from "../../api/client";
 import { Chart } from "../../shared/Chart";
+import { duration, number, percent, percentValue } from "../../shared/format";
 import { t } from "../../shared/i18n";
 import { useShellNode } from "../../shared/Shell";
 import { useMe } from "../../shared/session";
-import {
-  formatDuration,
-  formatTime,
-  percent,
-  STATE_COLORS,
-  STATE_ORDER,
-  stateColor,
-  stateLabel,
-} from "../../shared/states";
+import { formatTime, STATE_COLORS, STATE_ORDER, stateColor, stateLabel } from "../../shared/states";
 import { CyclesCard } from "./CyclesCard";
 
 type Preset = "currentShift" | "previousShift" | "today" | "yesterday";
@@ -98,11 +91,11 @@ export function AnalyticsPage() {
       data: rows.map((r) => (r?.[key] == null ? null : Math.round(r[key]! * 1000) / 10)),
     });
     return {
-      tooltip: { trigger: "axis", valueFormatter: (v) => (v == null ? "—" : `${v}%`) },
+      tooltip: { trigger: "axis", valueFormatter: (v) => percentValue(typeof v === "number" ? v : null, 1) },
       legend: { top: 0 },
       grid: { left: 45, right: 15, top: 40, bottom: 30 },
       xAxis: { type: "category", data: shown.map((m) => m.name) },
-      yAxis: { type: "value", axisLabel: { formatter: "{value}%" } },
+      yAxis: { type: "value", axisLabel: { formatter: (v: number) => percentValue(v) } },
       series: [
         series(t.analytics.availability, "availability", "#38bdf8"),
         series(t.analytics.performance, "performance", "#a78bfa"),
@@ -124,7 +117,7 @@ export function AnalyticsPage() {
       tooltip: {
         formatter: (p: any) => {
           const [row, start, end, state, program] = p.value;
-          return `<b>${nameOf[ids[row]] ?? ""}</b><br/>${stateLabel(state)} · ${program}<br/>${formatTime(start)} – ${formatTime(end)} (${formatDuration((end - start) / 1000)})`;
+          return `<b>${nameOf[ids[row]] ?? ""}</b><br/>${stateLabel(state)} · ${program}<br/>${formatTime(start)} – ${formatTime(end)} (${duration((end - start) / 1000)})`;
         },
       },
       grid: { left: 110, right: 15, top: 10, bottom: 60 },
@@ -185,18 +178,25 @@ export function AnalyticsPage() {
       xAxis: { type: "category", data: paretoRows.map((r) => r.label), axisLabel: { rotate: 30, interval: 0 } },
       yAxis: [
         { type: "value", name: t.analytics.minutes },
-        { type: "value", max: 100, axisLabel: { formatter: "{value}%" }, splitLine: { show: false } },
+        {
+          type: "value",
+          max: 100,
+          axisLabel: { formatter: (v: number) => percentValue(v) },
+          splitLine: { show: false },
+        },
       ],
       series: [
         {
           name: t.analytics.minutes,
           type: "bar",
+          tooltip: { valueFormatter: (v) => duration(typeof v === "number" ? v * 60 : null) },
           data: paretoRows.map((r) => ({ value: Math.round(r.minutes * 10) / 10, itemStyle: { color: r.color } })),
         },
         {
           name: t.analytics.cumulative,
           type: "line",
           yAxisIndex: 1,
+          tooltip: { valueFormatter: (v) => percentValue(typeof v === "number" ? v : null, 1) },
           data: cumulative,
           itemStyle: { color: "#f8fafc" },
         },
@@ -287,10 +287,10 @@ export function AnalyticsPage() {
                       m.name
                     )}
                   </td>
-                  <td className="px-2 py-1">{row ? formatDuration(row.planned_time_s) : "—"}</td>
-                  <td className="px-2 py-1">{row ? formatDuration(row.run_time_s) : "—"}</td>
-                  <td className="px-2 py-1">{row?.total_parts ?? "—"}</td>
-                  <td className="px-2 py-1">{row?.scrap_parts ?? "—"}</td>
+                  <td className="px-2 py-1">{duration(row?.planned_time_s)}</td>
+                  <td className="px-2 py-1">{duration(row?.run_time_s)}</td>
+                  <td className="px-2 py-1">{number(row?.total_parts)}</td>
+                  <td className="px-2 py-1">{number(row?.scrap_parts)}</td>
                   <td className="px-2 py-1">{percent(row?.availability, 1)}</td>
                   <td className="px-2 py-1">
                     {row?.no_standard ? t.analytics.noStandard : percent(row?.performance, 1)}

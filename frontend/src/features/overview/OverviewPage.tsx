@@ -12,9 +12,10 @@ import {
   query,
 } from "../../api/client";
 import { Chart } from "../../shared/Chart";
+import { count, duration, number, percent, percentChange, percentValue, plural, points } from "../../shared/format";
 import { t } from "../../shared/i18n";
 import { useShellNode } from "../../shared/Shell";
-import { percent, STATE_COLORS, STATE_ORDER, stateLabel } from "../../shared/states";
+import { STATE_COLORS, STATE_ORDER, stateLabel } from "../../shared/states";
 import { useLive } from "../../shared/useLive";
 import { ChangePp } from "./ChangePp";
 import { MachinePanel } from "./MachinePanel";
@@ -101,13 +102,13 @@ function KpiCard({
       itemStyle: { color },
     });
     return {
-      tooltip: { trigger: "axis", valueFormatter: (v) => (v == null ? "—" : `${v}%`) },
+      tooltip: { trigger: "axis", valueFormatter: (v) => percentValue(typeof v === "number" ? v : null, 1) },
       grid: { left: 36, right: 8, top: 10, bottom: 22 },
       xAxis: { type: "category", data: labels, axisLabel: { fontSize: 10, color: "#64748b" }, boundaryGap: false },
       yAxis: {
         type: "value",
         min: 0,
-        axisLabel: { formatter: "{value}%", fontSize: 10, color: "#64748b" },
+        axisLabel: { formatter: (v: number) => percentValue(v), fontSize: 10, color: "#64748b" },
         splitLine: { lineStyle: { color: "#1e293b" } },
       },
       series: [
@@ -177,19 +178,19 @@ function OutputCard({ output, comparable }: { output: Overview["output"]; compar
             { name: t.overview.good, value: output.good, color: COLORS.good },
             { name: t.overview.scrap, value: output.scrap, color: COLORS.scrap },
           ]}
-          center={String(output.total)}
+          center={number(output.total)}
           sub={t.overview.partsTotal}
         />
         <div className="space-y-2 text-sm">
-          <Row color={COLORS.good} label={t.overview.good} value={output.good} />
-          <Row color={COLORS.scrap} label={t.overview.scrap} value={output.scrap} />
+          <Row color={COLORS.good} label={t.overview.good} value={number(output.good)} />
+          <Row color={COLORS.scrap} label={t.overview.scrap} value={number(output.scrap)} />
           <div className="pt-1">
             {change === null || !comparable ? (
               <span className="text-xs text-slate-500">{t.overview.noCompare}</span>
             ) : (
               <span className={`tabular text-sm font-semibold ${change >= 0 ? "text-emerald-400" : "text-red-400"}`}>
-                {change >= 0 ? "▲ +" : "▼ "}
-                {(change * 100).toFixed(1)}% <span className="font-normal text-slate-400">{t.overview.vsPrevious}</span>
+                {change >= 0 ? "▲ " : "▼ "}
+                {percentChange(change)} <span className="font-normal text-slate-400">{t.overview.vsPrevious}</span>
               </span>
             )}
           </div>
@@ -243,12 +244,12 @@ function LiveCard({
       <div className="grid grid-cols-2 items-center gap-2">
         <Donut
           data={STATE_ORDER.map((s) => ({ name: stateLabel(s), value: counts[s], color: STATE_COLORS[s] }))}
-          center={String(machines.length)}
-          sub={t.nav.machines.toLowerCase()}
+          center={number(machines.length)}
+          sub={plural(machines.length, t.words.machines)}
         />
         <div className="space-y-1 text-sm">
           {STATE_ORDER.map((s) => (
-            <Row key={s} color={STATE_COLORS[s]} label={stateLabel(s)} value={counts[s]} />
+            <Row key={s} color={STATE_COLORS[s]} label={stateLabel(s)} value={number(counts[s])} />
           ))}
         </div>
       </div>
@@ -268,8 +269,6 @@ function LiveCard({
     </Panel>
   );
 }
-
-const hours = (seconds: number) => `${(seconds / 3600).toFixed(1)} ${t.overview.hours}`;
 
 function DowntimeCard({ downtime }: { downtime: Overview["downtime"] }) {
   const unexplained = downtime.unexplained;
@@ -299,7 +298,7 @@ function DowntimeCard({ downtime }: { downtime: Overview["downtime"] }) {
         .map(([state, value]) => ({
           color: STATE_COLORS[state],
           value,
-          title: `${stateLabel(state)}: ${hours(value)}`,
+          title: `${stateLabel(state)}: ${duration(value)}`,
         })),
     },
   ];
@@ -312,7 +311,7 @@ function DowntimeCard({ downtime }: { downtime: Overview["downtime"] }) {
           <div key={r.key}>
             <div className="flex justify-between gap-2 text-sm">
               <span className="truncate">{r.label}</span>
-              <span className="tabular shrink-0 text-slate-300">{hours(r.total)}</span>
+              <span className="tabular shrink-0 text-slate-300">{duration(r.total)}</span>
             </div>
             <div
               className="mt-1 flex h-2.5 overflow-hidden rounded bg-slate-800"
@@ -339,7 +338,7 @@ function DowntimeCard({ downtime }: { downtime: Overview["downtime"] }) {
                   className="inline-block h-2.5 w-2.5 rounded-sm"
                   style={{ backgroundColor: STATE_COLORS[state] }}
                 />
-                {stateLabel(state)} {hours(value)}
+                {stateLabel(state)} {duration(value)}
               </span>
             ))}
         </div>
@@ -375,7 +374,7 @@ function Ring({ value, usual }: { value: number; usual: number }) {
         strokeWidth="2.5"
       />
       <text x="26" y="29.5" textAnchor="middle" fontSize="10" fontWeight="700" fill="#f8fafc">
-        {Math.round(value * 100)}%
+        {percent(value)}
       </text>
     </svg>
   );
@@ -385,7 +384,7 @@ function BelowUsualCard({ data, onPick }: { data: Overview; onPick: (id: number)
   return (
     <Panel
       title={t.overview.belowUsual}
-      hint={t.overview.belowUsualHint.replace("{pp}", String(data.settings.utilization_drop_pp))}
+      hint={t.overview.belowUsualHint.replace("{pp}", points(data.settings.utilization_drop_pp / 100, 0))}
     >
       {!data.below_usual.length && <p className="text-sm text-slate-400">{t.overview.belowUsualEmpty}</p>}
       <ul className="divide-y divide-slate-800">
@@ -416,7 +415,7 @@ function SlowCyclesCard({ data, onPick }: { data: Overview; onPick: (id: number)
   return (
     <Panel
       title={t.overview.slowCycles}
-      hint={t.overview.slowCyclesHint.replace("{pct}", String(data.settings.slow_cycle_pct))}
+      hint={t.overview.slowCyclesHint.replace("{pct}", percentValue(data.settings.slow_cycle_pct))}
     >
       {!data.slow_cycles.length && <p className="text-sm text-slate-400">{t.overview.slowCyclesEmpty}</p>}
       <ul className="divide-y divide-slate-800">
@@ -431,7 +430,7 @@ function SlowCyclesCard({ data, onPick }: { data: Overview; onPick: (id: number)
                   {row.name} · <span className="text-slate-300">{row.program ?? "—"}</span>
                 </span>
                 <span className="tabular shrink-0 text-sm font-semibold text-red-400">
-                  +{row.diff_s.toFixed(0)} {t.units.s} (+{row.diff_pct.toFixed(1)}%)
+                  +{duration(row.diff_s, true)} ({percentChange(row.diff_pct / 100)})
                 </span>
               </div>
               <div className="mt-1.5 space-y-1 text-xs text-slate-400">
@@ -445,14 +444,12 @@ function SlowCyclesCard({ data, onPick }: { data: Overview; onPick: (id: number)
                       className="h-2 rounded"
                       style={{ width: `${((value as number) / max) * 75}%`, backgroundColor: color as string }}
                     />
-                    <span className="tabular">
-                      {(value as number).toFixed(0)} {t.units.s}
-                    </span>
+                    <span className="tabular">{duration(value as number, true)}</span>
                   </div>
                 ))}
               </div>
               <div className="mt-0.5 text-xs text-slate-500">
-                {t.overview.perPart} · {row.cycles} {t.overview.cycles}
+                {t.overview.perPart} · {count(row.cycles, t.words.cycles)}
               </div>
             </button>
           </li>

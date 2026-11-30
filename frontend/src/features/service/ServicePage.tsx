@@ -1,14 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { type ArchiveRow, api, query, type RepairRequest } from "../../api/client";
+import { number, unit } from "../../shared/format";
 import { t } from "../../shared/i18n";
 import { useMe } from "../../shared/session";
 import { formatDate } from "../geometry/common";
 import { formatDay, formatMoment, machinePlace, PlanStatusChip, RequestStatusChip } from "../repairs/common";
 import { useSchedule } from "../repairs/MaintenancePanel";
 import { SystemStatePanel } from "./SystemState";
-
-const hours = (value: number) => value.toLocaleString("ru-RU", { maximumFractionDigits: 1 });
 
 /** Plans that are due or will be soon: the reminder of maintenance by running hours. */
 function MaintenanceReminders() {
@@ -30,7 +29,7 @@ function MaintenanceReminders() {
                 <td className="px-2 py-2 text-slate-300">{machinePlace(p)}</td>
                 <td className="px-2 py-2">{p.name}</td>
                 <td className="px-2 py-2 text-right">
-                  {hours(p.run_hours)} / {hours(p.interval_run_hours)} {t.units.h}
+                  {number(p.run_hours, 1)} / {unit(p.interval_run_hours, t.units.h, 1)}
                 </td>
                 <td className="px-2 py-2">{p.status === "due" ? "" : formatDay(p.forecast_at)}</td>
               </tr>

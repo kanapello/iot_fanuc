@@ -9,7 +9,8 @@ test("overview: cards, machines now, the machine panel and «Открыть ст
     await expect(card).toBeVisible();
     // utilization always has a value; OEE and its parts are "—" while the period so far is all planned
     // breaks (just after midnight the night shift has its break), so either a number or "—" is right
-    const value = title === "Загрузка" ? /^\d+[.,]\d%$/ : /^(\d+[.,]\d%|—)$/;
+    // Russian notation (shared/format.ts): decimal comma, a no-break space before "%"
+    const value = title === "Загрузка" ? /^\d+,\d\u00A0%$/ : /^(\d+,\d\u00A0%|—)$/;
     await expect(card.getByText(value).first()).toBeVisible();
   }
   for (const title of ["Выпуск", "Простои по причинам", "Загрузка ниже обычной", "Циклы медленнее нормы"]) {
@@ -21,6 +22,7 @@ test("overview: cards, machines now, the machine panel and «Открыть ст
   const machines = live.getByRole("button");
   await expect(machines).toHaveCount(3); // site 1 of the demo: Фрезерный 01, 02, Токарный 03
   await expect(live.getByText("3", { exact: true }).first()).toBeVisible();
+  await expect(live.getByText("станка", { exact: true })).toBeVisible(); // "3 станка", not "3 станки"
 
   // the side panel of a machine
   await machines.filter({ hasText: "Фрезерный 01" }).click();

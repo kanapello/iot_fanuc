@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { api, type Live, type Machine } from "../../api/client";
+import { clock, number, percent } from "../../shared/format";
 import { t } from "../../shared/i18n";
 import { useShellNode } from "../../shared/Shell";
 import { NodePicker, useMe, useNodeSelection } from "../../shared/session";
-import { formatDuration, percent, stateColor, stateLabel } from "../../shared/states";
+import { stateColor, stateLabel } from "../../shared/states";
 import { useLive, useNow } from "../../shared/useLive";
 
 function Tile({ machine, live, now }: { machine: Machine; live: Live | undefined; now: number }) {
@@ -19,7 +20,10 @@ function Tile({ machine, live, now }: { machine: Machine; live: Live | undefined
     >
       <div className="flex items-baseline justify-between gap-3">
         <span className="truncate text-3xl font-bold xl:text-4xl">{machine.name}</span>
-        <span className="tabular text-3xl font-semibold xl:text-4xl">{formatDuration(since)}</span>
+        <span className="tabular text-3xl font-semibold xl:text-4xl" title={t.units.clock}>
+          {clock(since)}
+          <span className="ml-1 align-baseline text-base font-normal opacity-80">{t.units.clock}</span>
+        </span>
       </div>
       <div className="mt-1 text-4xl font-extrabold uppercase tracking-wide xl:text-5xl">{stateLabel(state)}</div>
       <div className="mt-2 min-h-[2rem] text-xl font-medium xl:text-2xl">
@@ -33,7 +37,9 @@ function Tile({ machine, live, now }: { machine: Machine; live: Live | undefined
         <div>
           <div className="text-sm font-semibold uppercase">{t.dashboard.parts}</div>
           <div className="tabular text-2xl font-bold">
-            {live?.shift ? `${live.shift.good_parts}${live.shift.plan_now ? ` / ${live.shift.plan_now}` : ""}` : "—"}
+            {live?.shift
+              ? `${number(live.shift.good_parts)}${live.shift.plan_now ? ` / ${number(live.shift.plan_now)}` : ""}`
+              : "—"}
           </div>
         </div>
         <div className="text-right">

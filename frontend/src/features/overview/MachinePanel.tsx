@@ -10,9 +10,10 @@ import {
   type ParetoRow,
   query,
 } from "../../api/client";
+import { duration, number, percent } from "../../shared/format";
 import { t } from "../../shared/i18n";
 import { Icon } from "../../shared/Shell";
-import { formatDuration, percent, STATE_COLORS, stateColor, stateLabel } from "../../shared/states";
+import { STATE_COLORS, stateColor, stateLabel } from "../../shared/states";
 import { ChangePp } from "./ChangePp";
 
 function Metric({ label, value, change }: { label: string; value: string; change: React.ReactNode }) {
@@ -134,30 +135,30 @@ export function MachinePanel({
           />
           <Metric
             label={t.overview.panel.parts}
-            value={String(parts.value ?? 0)}
-            change={<CountChange value={parts.value} previous={parts.previous} goodWhenUp format={(v) => String(v)} />}
+            value={number(parts.value ?? 0)}
+            change={<CountChange value={parts.value} previous={parts.previous} goodWhenUp format={(v) => number(v)} />}
           />
           <Metric
             label={t.overview.panel.downtime}
-            value={formatDuration(downtime_s.value ?? 0)}
+            value={duration(downtime_s.value ?? 0)}
             change={
               <CountChange
                 value={downtime_s.value}
                 previous={downtime_s.previous}
                 goodWhenUp={false}
-                format={formatDuration}
+                format={(v) => duration(v)}
               />
             }
           />
           <Metric
             label={t.overview.panel.alarms}
-            value={String(alarms.value ?? 0)}
+            value={number(alarms.value ?? 0)}
             change={
               <CountChange
                 value={alarms.value}
                 previous={alarms.previous}
                 goodWhenUp={false}
-                format={(v) => String(v)}
+                format={(v) => number(v)}
               />
             }
           />
@@ -172,7 +173,7 @@ export function MachinePanel({
               <div
                 key={`${i.start_ts}:${n}`}
                 className="absolute inset-y-0"
-                title={`${stateLabel(i.state)} · ${formatDuration((Date.parse(i.end_ts) - Date.parse(i.start_ts)) / 1000)}`}
+                title={`${stateLabel(i.state)} · ${duration((Date.parse(i.end_ts) - Date.parse(i.start_ts)) / 1000)}`}
                 style={{ left: `${left}%`, width: `${Math.max(width, 0.15)}%`, backgroundColor: STATE_COLORS[i.state] }}
               />
             );
@@ -204,7 +205,7 @@ export function MachinePanel({
                 <span className="inline-block h-3 w-3 rounded-sm" style={{ backgroundColor: r.color ?? "#64748b" }} />
                 {r.name}
               </span>
-              <span className="tabular text-slate-300">{formatDuration(r.duration_s)}</span>
+              <span className="tabular text-slate-300">{duration(r.duration_s)}</span>
             </li>
           ))}
         </ul>
