@@ -60,6 +60,15 @@ export const t = {
     SETUP: "Наладка",
     OFFLINE: "Нет связи",
   } as Record<string, string>,
+  // how long a machine is in its state, said by meaning: "в простое 4 мин", "в работе 1 ч 12 мин"
+  stateFor: {
+    RUN: "в работе",
+    IDLE: "в ожидании",
+    STOP: "в простое",
+    ALARM: "в аварии",
+    SETUP: "в наладке",
+    OFFLINE: "без связи",
+  } as Record<string, string>,
   common: {
     loading: "Загрузка…",
     noData: "Нет данных",
@@ -136,16 +145,19 @@ export const t = {
     },
     liveOffline: "Живые данные недоступны — переподключение…",
   },
-  dashboard: { program: "Программа", oeeShift: "OEE смены", noReason: "Причина не указана", parts: "Деталей" },
+  dashboard: { program: "Программа", oeeShift: "OEE смены", noReason: "Причина не указана", parts: "Детали" },
+  // parts of the shift against the plan by now: "279 · план 275" and the difference
+  plan: { word: "план", ahead: "больше плана", behind: "меньше плана", even: "по плану" },
   operator: {
     title: "Экран оператора",
     program: "Программа",
-    fact: "Факт",
-    plan: "План",
     planShift: "План на смену",
     oee: "OEE смены",
     scrapShift: "Брак за смену",
     reasonTitle: "Укажите причину простоя",
+    frequent: "Чаще всего на этом станке за 7 дней",
+    allReasons: "Все причины",
+    parts: "Детали смены",
     reasonSet: "Причина",
     changeReason: "Изменить причину",
     setReason: "Указать причину",

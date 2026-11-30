@@ -14,6 +14,7 @@ import {
   plural,
   points,
   pointsChange,
+  signed,
   unit,
 } from "./format";
 
@@ -36,6 +37,14 @@ describe("numbers", () => {
     expect(number(-12345)).toBe(nb(`${MINUS}12_345`));
     expect(number(-0.04, 1)).toBe("0");
     expect(fixed(-0.04, 1)).toBe("0,0");
+  });
+  it("writes a signed difference", () => {
+    expect(signed(4)).toBe("+4");
+    expect(signed(-12)).toBe(`${MINUS}12`);
+    expect(signed(0)).toBe("0");
+    expect(signed(-0.2)).toBe("0");
+    expect(signed(1234)).toBe(nb("+1_234"));
+    expect(signed(null)).toBe(DASH);
   });
   it("rounds half away from zero", () => {
     expect(number(0.05, 1)).toBe("0,1");
