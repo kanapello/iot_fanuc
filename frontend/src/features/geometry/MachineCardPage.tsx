@@ -4,7 +4,7 @@ import { Link, useParams } from "react-router-dom";
 import { api, type BallbarTest, type CollisionMark, type Machine, type Repair } from "../../api/client";
 import { t } from "../../shared/i18n";
 import { useMe } from "../../shared/session";
-import { stateColor, stateLabel } from "../../shared/states";
+import { stateLabel, stateStyle } from "../../shared/states";
 import { canUseArchive, daysSince, formatDate, formatNumber, useCatalog } from "./common";
 import { TestDetail } from "./TestDetail";
 import { TestForm } from "./TestForm";
@@ -218,10 +218,7 @@ export function MachineCardPage() {
     <div className="space-y-4">
       <header className="flex flex-wrap items-center gap-3">
         <h1 className="text-2xl font-bold">{machine.name}</h1>
-        <span
-          className="rounded px-2 py-0.5 text-sm font-semibold text-white"
-          style={{ backgroundColor: stateColor(live?.state) }}
-        >
+        <span className="rounded px-2 py-0.5 text-sm font-semibold" style={stateStyle(live?.state)}>
           {stateLabel(live?.state)}
         </span>
         <span className="text-slate-400">

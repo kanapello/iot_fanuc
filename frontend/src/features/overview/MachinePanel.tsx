@@ -13,7 +13,7 @@ import {
 import { duration, number, percent } from "../../shared/format";
 import { t } from "../../shared/i18n";
 import { Icon } from "../../shared/Shell";
-import { STATE_COLORS, stateColor, stateLabel } from "../../shared/states";
+import { STATE_COLORS, stateLabel, stateStyle } from "../../shared/states";
 import { ChangePp } from "./ChangePp";
 
 function Metric({ label, value, change }: { label: string; value: string; change: React.ReactNode }) {
@@ -96,8 +96,8 @@ export function MachinePanel({
             <div className="text-sm text-slate-400">{machine.area_name}</div>
             {live && (
               <span
-                className="mt-1 inline-block rounded px-2 py-0.5 text-xs font-semibold text-white"
-                style={{ backgroundColor: stateColor(live.state) }}
+                className="mt-1 inline-block rounded px-2 py-0.5 text-xs font-semibold"
+                style={stateStyle(live.state)}
               >
                 {stateLabel(live.state)}
                 {live.program ? ` · ${live.program}` : ""}

@@ -1,17 +1,33 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useParams } from "react-router-dom";
 import { api, type LastCycle, type Machine, type Reason } from "../../api/client";
-import { clock, duration, number, percent } from "../../shared/format";
+import { SHOPFLOOR, textOn } from "../../shared/contrast";
+import { duration, number, percent } from "../../shared/format";
 import { t } from "../../shared/i18n";
-import { stateColor, stateLabel } from "../../shared/states";
+import { PartsVsPlan } from "../../shared/PartsVsPlan";
+import { StateDuration } from "../../shared/StateDuration";
+import { stateLabel, stateStyle } from "../../shared/states";
 import { useLive, useNow } from "../../shared/useLive";
 
 // Touch targets for gloves: every button is at least 64 px high.
 const bigButton =
   "min-h-[72px] rounded-2xl px-3 py-4 text-lg font-bold active:scale-[0.98] disabled:opacity-50 sm:px-6 sm:text-2xl";
 
-function Metric({ label, value, hint, wide = false }: { label: string; value: string; hint?: string; wide?: boolean }) {
+/** A button of a fixed colour with its text chosen by contrast (shared/contrast.ts). */
+const filled = (background: string) => ({ backgroundColor: background, color: textOn(background) });
+
+function Metric({
+  label,
+  value,
+  hint,
+  wide = false,
+}: {
+  label: string;
+  value: ReactNode;
+  hint?: string;
+  wide?: boolean;
+}) {
   return (
     <div className={`min-w-0 rounded-2xl bg-slate-800 p-4 sm:p-5 ${wide ? "col-span-2 xl:col-span-1" : ""}`}>
       <div className="text-base font-semibold uppercase text-slate-400 sm:text-xl">{label}</div>
@@ -32,6 +48,30 @@ function lastCycleMetric(cycle: LastCycle | null): { value: string; hint?: strin
   };
 }
 
+/** The most used first; a stable sort, so without data the order of the reference stays. */
+const byUse = <T extends { uses?: number }>(items: T[]): T[] =>
+  [...items].sort((a, b) => (b.uses ?? 0) - (a.uses ?? 0));
+const FREQUENT = 3; // one row: the picker and the buttons below it stay on the screen of a tablet
+
+/** Reason buttons are neutral: their colour would mean nothing. Large text for gloves and distance. */
+function ReasonButton({ label, onClick, group = false }: { label: string; onClick: () => void; group?: boolean }) {
+  return (
+    <button
+      className={`${bigButton} flex min-h-[88px] items-center justify-between gap-3 text-left text-2xl sm:text-3xl`}
+      style={filled(SHOPFLOOR.neutral)}
+      onClick={onClick}
+      data-reason-group={group || undefined}
+    >
+      <span>{label}</span>
+      {group && <span aria-hidden="true">›</span>}
+    </button>
+  );
+}
+
+/**
+ * Two taps at most: a group, then its reason. The reasons this machine got most often in the last 7 days come
+ * first — one tap, above the groups; inside a group too. Without such data — the order of the reference.
+ */
 function ReasonPicker({
   reasons,
   onPick,
@@ -42,29 +82,50 @@ function ReasonPicker({
   onClose?: () => void;
 }) {
   const [group, setGroup] = useState<Reason | null>(null);
-  const items = group ? (group.children ?? []) : reasons;
+  const frequent = byUse(reasons.flatMap((g) => g.children ?? []))
+    .filter((r) => (r.uses ?? 0) > 0)
+    .slice(0, FREQUENT);
+  const grid = "grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 sm:gap-4";
   return (
-    <div className="rounded-3xl bg-slate-800 p-6">
-      <div className="mb-4 flex items-center justify-between gap-4">
-        <h2 className="text-3xl font-bold">{group ? group.name : t.operator.reasonTitle}</h2>
+    <div className="rounded-3xl bg-slate-800 p-5">
+      <div className="mb-3 flex items-center justify-between gap-4">
+        <h2 className="text-3xl font-bold sm:text-4xl">{group ? group.name : t.operator.reasonTitle}</h2>
         {(group || onClose) && (
-          <button className={`${bigButton} bg-slate-600`} onClick={() => (group ? setGroup(null) : onClose?.())}>
+          <button
+            className={bigButton}
+            style={filled(SHOPFLOOR.neutral)}
+            onClick={() => (group ? setGroup(null) : onClose?.())}
+          >
             {group ? t.common.back : t.common.cancel}
           </button>
         )}
       </div>
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {items.map((item) => (
-          <button
-            key={item.id}
-            className={`${bigButton} min-h-[96px] text-left text-white`}
-            style={{ backgroundColor: item.color }}
-            onClick={() => (group ? onPick(item.id) : setGroup(item))}
-          >
-            {item.name}
-          </button>
-        ))}
-      </div>
+      {group ? (
+        <div className={grid}>
+          {byUse(group.children ?? []).map((item) => (
+            <ReasonButton key={item.id} label={item.name} onClick={() => onPick(item.id)} />
+          ))}
+        </div>
+      ) : (
+        <>
+          {frequent.length > 0 && (
+            <section className="mb-2" data-testid="frequent-reasons">
+              <h3 className="mb-2 text-lg font-semibold text-slate-300 sm:text-xl">{t.operator.frequent}</h3>
+              <div className={grid}>
+                {frequent.map((item) => (
+                  <ReasonButton key={item.id} label={item.name} onClick={() => onPick(item.id)} />
+                ))}
+              </div>
+              <h3 className="mt-3 text-lg font-semibold text-slate-300 sm:text-xl">{t.operator.allReasons}</h3>
+            </section>
+          )}
+          <div className={grid}>
+            {byUse(reasons).map((item) => (
+              <ReasonButton key={item.id} label={item.name} group onClick={() => setGroup(item)} />
+            ))}
+          </div>
+        </>
+      )}
     </div>
   );
 }
@@ -112,7 +173,8 @@ function ScrapPanel({ machineId, program, onDone }: { machineId: number; program
           <button
             key={reason.id}
             disabled={busy}
-            className={`${bigButton} bg-rose-700 text-left`}
+            className={`${bigButton} min-h-[96px] text-left text-2xl sm:text-3xl`}
+            style={filled(SHOPFLOOR.scrap)}
             onClick={() => save(reason.id)}
           >
             {reason.name}
@@ -188,13 +250,15 @@ export function OperatorPage() {
         <span className="text-lg text-slate-400 sm:text-2xl">{shift ? `${t.operator.shift}: ${shift.name}` : ""}</span>
       </header>
 
-      <section className="rounded-3xl p-5 text-white sm:p-8" style={{ backgroundColor: stateColor(state) }}>
-        <div className="flex flex-wrap items-center justify-between gap-x-4">
+      <section className="rounded-3xl p-5 sm:p-8" style={stateStyle(state)}>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4">
           <div className="text-5xl font-extrabold uppercase tracking-wide sm:text-7xl">{stateLabel(state)}</div>
-          <div className="tabular text-5xl font-bold sm:text-7xl" title={t.units.clock}>
-            {clock(seconds)}
-            <span className="ml-2 align-baseline text-xl font-normal opacity-80 sm:text-2xl">{t.units.clock}</span>
-          </div>
+          <StateDuration
+            state={state}
+            seconds={live.since ? seconds : null}
+            wordsClass="text-2xl font-semibold sm:text-4xl"
+            valueClass="text-5xl font-bold sm:text-7xl"
+          />
         </div>
         {isDown && live.reason && (
           <div className="mt-3 text-2xl font-semibold sm:text-3xl">
@@ -211,13 +275,18 @@ export function OperatorPage() {
           <h2 className="text-3xl font-bold">{t.geometry.confirmCollision}</h2>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <button
-              className={`${bigButton} min-h-[96px] bg-purple-700 text-white`}
+              className={`${bigButton} min-h-[96px]`}
+              style={filled(SHOPFLOOR.collision)}
               disabled={busy}
               onClick={markCollision}
             >
               {t.geometry.collisionYes}
             </button>
-            <button className={`${bigButton} min-h-[96px] bg-slate-600 text-white`} onClick={() => setPanel("none")}>
+            <button
+              className={`${bigButton} min-h-[96px]`}
+              style={filled(SHOPFLOOR.neutral)}
+              onClick={() => setPanel("none")}
+            >
               {t.common.cancel}
             </button>
           </div>
@@ -232,10 +301,17 @@ export function OperatorPage() {
         <section className="grid grid-cols-2 gap-3 sm:gap-5 xl:grid-cols-4">
           <Metric label={t.operator.program} value={live.program ?? "—"} />
           <Metric
-            label={`${t.operator.fact} / ${t.operator.plan}`}
-            value={shift ? `${number(shift.good_parts)} / ${number(shift.plan_now)}` : "—"}
+            label={t.operator.parts}
+            value={
+              <PartsVsPlan
+                stacked
+                good={shift?.good_parts}
+                plan={shift?.plan_now}
+                planClass="mt-1 text-2xl font-semibold sm:text-4xl"
+              />
+            }
           />
-          <Metric label={t.operator.planShift} value={shift?.plan_shift != null ? String(shift.plan_shift) : "—"} />
+          <Metric label={t.operator.planShift} value={number(shift?.plan_shift)} />
           <Metric label={t.operator.oee} value={percent(shift?.oee)} />
           <Metric label={t.operator.lastCycle} wide {...lastCycleMetric(live.last_cycle)} />
         </section>
@@ -243,29 +319,32 @@ export function OperatorPage() {
 
       <footer className="mt-auto grid grid-cols-2 gap-3 sm:gap-5 xl:grid-cols-4">
         <button
-          className={`${bigButton} bg-slate-700 text-white`}
+          className={bigButton}
+          style={filled(SHOPFLOOR.neutral)}
           disabled={!isDown}
           onClick={() => setPanel(panel === "reason" ? "none" : "reason")}
         >
           {live.reason ? t.operator.changeReason : t.operator.setReason}
         </button>
         <button
-          className={`${bigButton} bg-rose-700 text-white`}
+          className={bigButton}
+          style={filled(SHOPFLOOR.scrap)}
           onClick={() => setPanel(panel === "scrap" ? "none" : "scrap")}
         >
           {t.operator.scrap}
           {shift && shift.scrap_parts > 0 ? ` (${number(shift.scrap_parts)})` : ""}
         </button>
         <button
-          className={`${bigButton} text-white`}
-          style={{ backgroundColor: live.setup_active ? stateColor("SETUP") : "#334155" }}
+          className={bigButton}
+          style={live.setup_active ? stateStyle("SETUP") : filled(SHOPFLOOR.neutral)}
           disabled={busy}
           onClick={toggleSetup}
         >
           {live.setup_active ? t.operator.setupOff : t.operator.setupOn}
         </button>
         <button
-          className={`${bigButton} bg-purple-800 text-white`}
+          className={bigButton}
+          style={filled(SHOPFLOOR.collision)}
           onClick={() => setPanel(panel === "collision" ? "none" : "collision")}
         >
           {t.geometry.collision}

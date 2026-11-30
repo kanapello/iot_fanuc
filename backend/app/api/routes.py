@@ -174,17 +174,31 @@ async def _site_of(scope: Scope, session: Session, machine_id: int | None, site_
     return scope.sites[site_id], site_id
 
 
+REASON_USAGE_PERIOD = timedelta(days=7)
+
+
 @router.get("/reasons", tags=["reference"])
 async def list_reasons(
     scope: CurrentScope, session: Session, machine_id: int | None = None, site_id: int | None = None
 ) -> list[dict[str, Any]]:
-    """Downtime reasons in effect on a site, as a two-level tree."""
+    """Downtime reasons in effect on a site, as a two-level tree, in the order of the reference.
+
+    ``uses``: with ``machine_id``, how many stops of this machine in the last 7 days got the reason (a group:
+    its own and its children's); the operator screen puts the frequent ones first. Without a machine, 0.
+    """
     rows = await admin.downtime_reasons(session, *await _site_of(scope, session, machine_id, site_id))
-    groups = [{**r, "children": []} for r in rows if r["parent_id"] is None]
+    used = (
+        await journal.reason_usage(session, machine_id, datetime.now(UTC) - REASON_USAGE_PERIOD)
+        if machine_id is not None
+        else {}
+    )
+    groups = [{**r, "uses": used.get(r["id"], 0), "children": []} for r in rows if r["parent_id"] is None]
     by_id = {g["id"]: g for g in groups}
     for r in rows:
         if r["parent_id"] in by_id:
-            by_id[r["parent_id"]]["children"].append(r)
+            group = by_id[r["parent_id"]]
+            group["children"].append({**r, "uses": used.get(r["id"], 0)})
+            group["uses"] += used.get(r["id"], 0)
     return groups
 
 

@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
 import {
   type AlarmEpisode,
@@ -12,9 +12,11 @@ import {
   query,
   type RepairRequest,
 } from "../../api/client";
-import { clock, duration, number, percent } from "../../shared/format";
+import { duration, number, percent } from "../../shared/format";
 import { t } from "../../shared/i18n";
-import { formatTime, STATE_ORDER, stateColor, stateLabel } from "../../shared/states";
+import { PartsVsPlan } from "../../shared/PartsVsPlan";
+import { StateDuration } from "../../shared/StateDuration";
+import { formatTime, STATE_ORDER, stateColor, stateLabel, stateStyle } from "../../shared/states";
 import { useNow } from "../../shared/useLive";
 import { formatMoment, RequestStatusChip } from "../repairs/common";
 
@@ -105,15 +107,10 @@ function StatusCard({ live }: { live: Live | null }) {
   const state = live?.state ?? "OFFLINE";
   const seconds = live?.since ? (now - Date.parse(live.since)) / 1000 : null;
   return (
-    <section className="rounded-2xl p-5 text-white" style={{ backgroundColor: stateColor(state) }}>
+    <section className="rounded-2xl p-5" style={stateStyle(state)}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-4">
         <span className="text-4xl font-extrabold uppercase tracking-wide">{stateLabel(state)}</span>
-        {seconds !== null && (
-          <span className="tabular text-3xl font-bold" title={t.units.clock}>
-            {clock(seconds)}
-            <span className="ml-1 align-baseline text-sm font-normal opacity-80">{t.units.clock}</span>
-          </span>
-        )}
+        <StateDuration state={state} seconds={seconds} wordsClass="text-xl" valueClass="text-3xl font-bold" />
       </div>
       {live?.reason && (
         <div className="mt-1 text-lg font-semibold">
@@ -123,7 +120,7 @@ function StatusCard({ live }: { live: Live | null }) {
       <div className="mt-2 text-base">
         {t.passport.program}: {live?.program ?? "—"}
       </div>
-      <div className="text-sm opacity-90">
+      <div className="text-sm">
         {t.passport.lastData}: {live?.last_ts ? formatMoment(live.last_ts) : t.passport.noData}
       </div>
     </section>
@@ -133,8 +130,11 @@ function StatusCard({ live }: { live: Live | null }) {
 function ShiftTiles({ live }: { live: Live }) {
   const shift = live.shift!;
   const cycle = live.last_cycle;
-  const tiles: [string, string, string?][] = [
-    [t.passport.parts, `${number(shift.good_parts)} / ${number(shift.plan_now)}`],
+  const tiles: [string, ReactNode, string?][] = [
+    [
+      t.passport.parts,
+      <PartsVsPlan key="parts" stacked good={shift.good_parts} plan={shift.plan_now} planClass="text-base" />,
+    ],
     [t.passport.oee, percent(shift.oee)],
     [t.passport.scrap, number(shift.scrap_parts)],
     [

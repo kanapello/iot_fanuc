@@ -39,6 +39,12 @@ export function fixed(value: number | null | undefined, digits: number): string 
   return typeset(formatter({ minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value));
 }
 
+/** A signed difference: +4, −12, 0 (zero has no sign). */
+export function signed(value: number | null | undefined, digits = 0): string {
+  if (missing(value)) return DASH;
+  return typeset(formatter({ signDisplay: "exceptZero", maximumFractionDigits: digits }).format(value));
+}
+
 /** A share 0..1 as percent: percent(0.565, 1) -> "56,5 %". */
 export function percent(fraction: number | null | undefined, digits = 0): string {
   if (missing(fraction)) return DASH;

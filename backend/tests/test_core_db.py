@@ -311,3 +311,37 @@ async def test_seq_gap_is_logged_and_shown_in_collector_state(
     # the late message arrives: the gap disappears by itself
     await put_samples(session_factory, mid, [{"ts": at(40), "seq": 5}], received_at=received)
     assert (await client.get("/collectors")).json()[0]["seq_gaps"] == []
+
+
+async def test_reasons_tell_how_often_this_machine_used_them(
+    session_factory: Factory, client: httpx.AsyncClient
+) -> None:
+    """The operator screen puts the frequent reasons of the machine first: the API counts the stops of the last
+    7 days by reason, for this machine only; a group counts its children."""
+    seed = await seed_reference(session_factory)
+    other = await seed_reference(session_factory, site="t2", machine="m2", collector="c2")
+    now = datetime.now(UTC)
+    stops = [
+        (seed.machine_id, seed.unplanned_reason_id, 1),
+        (seed.machine_id, seed.unplanned_reason_id, 2),
+        (seed.machine_id, seed.planned_reason_id, 6),
+        (seed.machine_id, seed.planned_reason_id, 8),  # older than 7 days
+        (seed.machine_id, seed.planned_reason_id, 9),
+        (other.machine_id, seed.planned_reason_id, 1),  # another machine
+    ]
+    async with session_factory() as session, session.begin():
+        for machine_id, reason_id, days in stops:
+            start = now - timedelta(days=days)
+            await journal.add_annotation(
+                session, machine_id, start, start + timedelta(minutes=5), reason_id, None, None
+            )
+
+    (group,) = (await client.get("/reasons", params={"machine_id": seed.machine_id})).json()
+    uses = {child["id"]: child["uses"] for child in group["children"]}
+    assert (group["id"], group["uses"]) == (seed.group_id, 3)
+    assert uses == {seed.planned_reason_id: 1, seed.unplanned_reason_id: 2}
+    # the order stays that of the reference: sorting is the screen's business
+    assert [c["id"] for c in group["children"]] == [seed.planned_reason_id, seed.unplanned_reason_id]
+
+    (group,) = (await client.get("/reasons", params={"site_id": seed.site_id})).json()
+    assert group["uses"] == 0 and {c["uses"] for c in group["children"]} == {0}

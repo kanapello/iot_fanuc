@@ -220,6 +220,7 @@ export interface Reason {
   name: string;
   category: string;
   color: string;
+  uses?: number; // with machine_id: stops of this machine in the last 7 days with this reason
   children?: Reason[];
 }
 
