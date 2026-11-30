@@ -1,18 +1,5 @@
 import { t } from "../../shared/i18n";
 
-/** "40 с", "1 мин 10 с", "45 мин", "3 ч 20 мин", "2 дн 5 ч". */
-export function formatSpan(seconds: number | null | undefined): string {
-  if (seconds === null || seconds === undefined) return "—";
-  const whole = Math.max(0, Math.round(seconds));
-  if (whole < 60) return `${whole} ${t.units.s}`;
-  if (whole < 600) return `${Math.floor(whole / 60)} ${t.units.min}${whole % 60 ? ` ${whole % 60} ${t.units.s}` : ""}`;
-  const minutes = Math.round(whole / 60);
-  if (minutes < 60) return `${minutes} ${t.units.min}`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 48) return `${hours} ${t.units.h} ${minutes % 60} ${t.units.min}`;
-  return `${Math.floor(hours / 24)} ${t.units.d} ${hours % 24} ${t.units.h}`;
-}
-
 export const formatMoment = (iso: string | null | undefined) =>
   iso
     ? new Date(iso).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })

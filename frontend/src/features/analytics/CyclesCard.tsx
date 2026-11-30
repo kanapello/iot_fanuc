@@ -3,11 +3,12 @@ import type { EChartsOption } from "echarts";
 import { useMemo, useState } from "react";
 import { api, type CycleStats, type CycleSummary, query } from "../../api/client";
 import { Chart } from "../../shared/Chart";
+import { duration, number, percent } from "../../shared/format";
 import { t } from "../../shared/i18n";
-import { formatDuration, percent } from "../../shared/states";
 
 const PERIOD_DAYS: Record<string, number> = { day: 1, week: 7, month: 30 };
-const seconds = (value: number | null | undefined) => (value == null ? "—" : formatDuration(value));
+/** Cycle times keep their seconds below an hour: "4 мин 35 с". */
+const seconds = (value: number | null | undefined) => duration(value, true);
 const rowKey = (row: CycleStats) => `${row.machine_id}|${row.program ?? ""}`;
 
 function histogramOption(bins: CycleStats["machine_hist"], color: string): EChartsOption {
@@ -16,7 +17,7 @@ function histogramOption(bins: CycleStats["machine_hist"], color: string): EChar
     tooltip: { trigger: "axis" },
     xAxis: {
       type: "category",
-      data: bins.map((b) => `${formatDuration(b.from)}–${formatDuration(b.to)}`),
+      data: bins.map((b) => `${seconds(b.from)} – ${seconds(b.to)}`),
       axisLabel: { rotate: 30 },
     },
     yAxis: { type: "value", minInterval: 1 },
@@ -42,7 +43,7 @@ function SummaryTable({ title, rows }: { title: string; rows: (CycleSummary & { 
           {rows.map((r) => (
             <tr key={r.label} className="tabular border-t border-slate-800">
               <td className="px-2 py-1">{r.label}</td>
-              <td className="px-2 py-1 text-right">{r.cycles}</td>
+              <td className="px-2 py-1 text-right">{number(r.cycles)}</td>
               <td className="px-2 py-1 text-right">{seconds(r.machine_median_s)}</td>
               <td className="px-2 py-1 text-right">{seconds(r.load_median_s)}</td>
               <td className="px-2 py-1 text-right">{percent(r.interrupt_share, 1)}</td>
@@ -62,9 +63,8 @@ function Detail({ row }: { row: CycleStats }) {
   return (
     <div className="space-y-3">
       <p className="text-sm text-slate-400">
-        {t.cycles.threshold}: {formatDuration(row.threshold_s)} (
-        {row.threshold_auto ? t.cycles.auto : t.cycles.machineSetting}) · {t.cycles.excluded}: {t.cycles.setup}{" "}
-        {row.setup}, {t.cycles.incomplete} {row.incomplete}
+        {t.cycles.threshold}: {seconds(row.threshold_s)} ({row.threshold_auto ? t.cycles.auto : t.cycles.machineSetting}
+        ) · {t.cycles.excluded}: {t.cycles.setup} {number(row.setup)}, {t.cycles.incomplete} {number(row.incomplete)}
       </p>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <div>
@@ -156,13 +156,13 @@ function CycleRow({ row, open, onToggle }: { row: CycleStats; open: boolean; onT
         <td className="px-2 py-1">{row.machine_name}</td>
         <td className="px-2 py-1 font-medium">{row.program ?? "—"}</td>
         <td className="px-2 py-1 text-right">
-          {row.cycles} / {row.total}
+          {number(row.cycles)} / {number(row.total)}
         </td>
         <td className="px-2 py-1 text-right">{seconds(row.machine_median_s)}</td>
         <td className="px-2 py-1 text-right">{seconds(row.load_median_s)}</td>
         <td className="px-2 py-1 text-right">{seconds(row.cycle_median_s)}</td>
         <td className="px-2 py-1 text-right">{percent(row.interrupt_share, 1)}</td>
-        <td className="px-2 py-1 text-right">{row.pauses ? `${row.pauses} · ${formatDuration(row.pause_s)}` : "—"}</td>
+        <td className="px-2 py-1 text-right">{row.pauses ? `${number(row.pauses)} · ${seconds(row.pause_s)}` : "—"}</td>
         <td className="px-2 py-1 text-right">
           {seconds(row.norm_per_part_s)} / {seconds(row.machine_per_part_median_s)}
         </td>

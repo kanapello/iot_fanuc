@@ -3,6 +3,7 @@ import type { EChartsOption } from "echarts";
 import { useMemo } from "react";
 import { api } from "../../api/client";
 import { Chart } from "../../shared/Chart";
+import { fixed, unit } from "../../shared/format";
 import { t } from "../../shared/i18n";
 import { directionLabel } from "./common";
 
@@ -28,7 +29,7 @@ export function PolarPlot({ testId }: { testId: number }) {
       legend: { top: 0, data: (traces ?? []).map((tr) => directionLabel(tr.direction)) },
       tooltip: {
         trigger: "item",
-        formatter: (p: any) => `${p.seriesName}: ${p.value[1].toFixed(1)}° · ${p.value[0].toFixed(2)} µm`,
+        formatter: (p: any) => `${p.seriesName}: ${fixed(p.value[1], 1)}° · ${unit(p.value[0], t.units.um, 2)}`,
       },
       polar: { radius: "78%" },
       angleAxis: {
@@ -40,7 +41,7 @@ export function PolarPlot({ testId }: { testId: number }) {
         interval: 45,
         axisLabel: { formatter: "{value}°" },
       },
-      radiusAxis: { min: -span, max: span, axisLabel: { formatter: (v: number) => `${v.toFixed(1)}` }, name: "µm" },
+      radiusAxis: { min: -span, max: span, axisLabel: { formatter: (v: number) => fixed(v, 1) }, name: t.units.um },
       series: [
         {
           name: "0",

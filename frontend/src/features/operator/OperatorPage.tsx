@@ -2,8 +2,9 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useParams } from "react-router-dom";
 import { api, type LastCycle, type Machine, type Reason } from "../../api/client";
+import { clock, duration, number, percent } from "../../shared/format";
 import { t } from "../../shared/i18n";
-import { formatDuration, percent, stateColor, stateLabel } from "../../shared/states";
+import { stateColor, stateLabel } from "../../shared/states";
 import { useLive, useNow } from "../../shared/useLive";
 
 // Touch targets for gloves: every button is at least 64 px high.
@@ -20,14 +21,14 @@ function Metric({ label, value, hint, wide = false }: { label: string; value: st
   );
 }
 
-/** "4:32 / 4:00": the last cycle (part to part) and its norm; the hint tells the machining time. */
+/** "4 мин 32 с / 4 мин": the last cycle (part to part) and its norm; the hint tells the machining time. */
 function lastCycleMetric(cycle: LastCycle | null): { value: string; hint?: string } {
   if (!cycle) return { value: "—" };
-  const norm = cycle.norm_s != null ? formatDuration(cycle.norm_s) : "—";
+  const norm = duration(cycle.norm_s, true);
   const kind = cycle.kind === "normal" ? "" : ` · ${t.operator.cycleKinds[cycle.kind]}`;
   return {
-    value: `${formatDuration(cycle.duration_s)} / ${norm}`,
-    hint: `${t.operator.machining} ${formatDuration(cycle.machine_s)}${kind}`,
+    value: `${duration(cycle.duration_s, true)} / ${norm}`,
+    hint: `${t.operator.machining} ${duration(cycle.machine_s, true)}${kind}`,
   };
 }
 
@@ -190,7 +191,10 @@ export function OperatorPage() {
       <section className="rounded-3xl p-5 text-white sm:p-8" style={{ backgroundColor: stateColor(state) }}>
         <div className="flex flex-wrap items-center justify-between gap-x-4">
           <div className="text-5xl font-extrabold uppercase tracking-wide sm:text-7xl">{stateLabel(state)}</div>
-          <div className="tabular text-5xl font-bold sm:text-7xl">{formatDuration(seconds)}</div>
+          <div className="tabular text-5xl font-bold sm:text-7xl" title={t.units.clock}>
+            {clock(seconds)}
+            <span className="ml-2 align-baseline text-xl font-normal opacity-80 sm:text-2xl">{t.units.clock}</span>
+          </div>
         </div>
         {isDown && live.reason && (
           <div className="mt-3 text-2xl font-semibold sm:text-3xl">
@@ -229,7 +233,7 @@ export function OperatorPage() {
           <Metric label={t.operator.program} value={live.program ?? "—"} />
           <Metric
             label={`${t.operator.fact} / ${t.operator.plan}`}
-            value={shift ? `${shift.good_parts} / ${shift.plan_now ?? "—"}` : "—"}
+            value={shift ? `${number(shift.good_parts)} / ${number(shift.plan_now)}` : "—"}
           />
           <Metric label={t.operator.planShift} value={shift?.plan_shift != null ? String(shift.plan_shift) : "—"} />
           <Metric label={t.operator.oee} value={percent(shift?.oee)} />
@@ -250,7 +254,7 @@ export function OperatorPage() {
           onClick={() => setPanel(panel === "scrap" ? "none" : "scrap")}
         >
           {t.operator.scrap}
-          {shift && shift.scrap_parts > 0 ? ` (${shift.scrap_parts})` : ""}
+          {shift && shift.scrap_parts > 0 ? ` (${number(shift.scrap_parts)})` : ""}
         </button>
         <button
           className={`${bigButton} text-white`}

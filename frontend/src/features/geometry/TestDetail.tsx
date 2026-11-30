@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, type BallbarFile, type BallbarTest, type Catalog, download, upload } from "../../api/client";
+import { unit } from "../../shared/format";
 import { t } from "../../shared/i18n";
 import { formatNumber, resultLabel } from "./common";
 import { PolarPlot } from "./PolarPlot";
@@ -130,7 +131,7 @@ export function TestDetail({
               {f.filename}
             </button>
             <span className="text-slate-400">
-              {(f.size_bytes / 1024).toFixed(0)} КБ · {f.uploaded_by_name} ·{" "}
+              {unit(f.size_bytes / 1024, t.units.kb)} · {f.uploaded_by_name} ·{" "}
               {new Date(f.uploaded_at).toLocaleString("ru-RU")}
             </span>
           </div>

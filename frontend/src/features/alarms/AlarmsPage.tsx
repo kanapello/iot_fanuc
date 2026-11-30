@@ -4,10 +4,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { type AlarmContext, type AlarmEpisode, type AlarmFrequency, api, query } from "../../api/client";
 import { Chart } from "../../shared/Chart";
+import { duration, number, percentValue } from "../../shared/format";
 import { t } from "../../shared/i18n";
 import { NodePicker, useMe, useNodeSelection } from "../../shared/session";
 import { STATE_COLORS } from "../../shared/states";
-import { button, formatMoment, formatSpan, machinePlace, primary } from "../repairs/common";
+import { button, formatMoment, machinePlace, primary } from "../repairs/common";
 
 const PERIOD_DAYS: Record<string, number> = { day: 1, week: 7, month: 30 };
 const episodeKey = (e: AlarmEpisode) => `${e.machine_id}|${e.start_ts}|${e.code}`;
@@ -40,7 +41,7 @@ function AlarmContextView({ episode }: { episode: AlarmEpisode }) {
       grid: { left: 50, right: 70, top: 40, bottom: 30 },
       xAxis: { type: "time", min: data.from, max: data.to },
       yAxis: [
-        { type: "value", name: "%", min: 0 },
+        { type: "value", min: 0, axisLabel: { formatter: (v: number) => percentValue(v) } },
         { type: "value", name: "", splitLine: { show: false } },
       ],
       series: [
@@ -111,15 +112,14 @@ function FrequencyTable({ rows }: { rows: AlarmFrequency[] }) {
                   <div className="font-medium">{r.machine_name}</div>
                   <div className="text-xs text-slate-400">{machinePlace(r)}</div>
                 </td>
-                <td className="px-2 py-2 text-right font-semibold">{r.count}</td>
-                <td className="px-2 py-2 text-right">
-                  {r.per_day?.toLocaleString("ru-RU", { maximumFractionDigits: 1 }) ?? "—"}
-                </td>
-                <td className="whitespace-nowrap px-2 py-2 text-right">{formatSpan(r.duration_s)}</td>
+                <td className="px-2 py-2 text-right font-semibold">{number(r.count)}</td>
+                <td className="px-2 py-2 text-right">{number(r.per_day, 1)}</td>
+                <td className="whitespace-nowrap px-2 py-2 text-right">{duration(r.duration_s)}</td>
                 <td className="px-2 py-2">
                   {r.codes.slice(0, 4).map((c) => (
                     <span key={c.code ?? ""} className="mr-3 whitespace-nowrap" title={c.message ?? ""}>
-                      <span className="rounded bg-purple-800 px-1.5 py-0.5 text-xs">{c.code ?? "—"}</span> ×{c.count}
+                      <span className="rounded bg-purple-800 px-1.5 py-0.5 text-xs">{c.code ?? "—"}</span> ×
+                      {number(c.count)}
                     </span>
                   ))}
                 </td>
@@ -273,7 +273,7 @@ function AlarmRow({
         </td>
         <td className="px-2 py-2">{e.message ?? "—"}</td>
         <td className="whitespace-nowrap px-2 py-2 text-right">
-          {formatSpan(e.duration_s)}
+          {duration(e.duration_s)}
           {e.active && (
             <span className="ml-2 rounded bg-purple-600 px-1.5 py-0.5 text-xs text-white">{t.alarms.active}</span>
           )}

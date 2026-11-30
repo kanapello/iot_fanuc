@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { api, type Catalog, type CatalogParameter, type Me } from "../../api/client";
+import { number } from "../../shared/format";
 import { t } from "../../shared/i18n";
 
 /** Catalog of ballbar parameters; it exists only for the service, so it is requested only for them. */
@@ -41,8 +42,7 @@ export function keysOf(parameter: CatalogParameter, plane: string, catalog: Cata
 export const resultKey = (parameter: string, axis: string | null, direction: string | null) =>
   `${parameter}|${axis ?? ""}|${direction ?? ""}`;
 
-export const formatNumber = (value: number | null | undefined, digits = 1) =>
-  value === null || value === undefined ? "—" : value.toLocaleString("ru-RU", { maximumFractionDigits: digits });
+export const formatNumber = (value: number | null | undefined, digits = 1) => number(value, digits);
 
 export const formatDate = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString("ru-RU") : "—");
 
