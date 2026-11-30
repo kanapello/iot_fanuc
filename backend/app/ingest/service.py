@@ -188,7 +188,12 @@ class IngestService:
             lost_buffers = []
             for hb in sorted(heartbeats, key=lambda m: m.ts):
                 if await record_heartbeat(
-                    session, hb.collector_id, hb.ts, hb.data.get("version"), hb.data.get("epoch")
+                    session,
+                    hb.collector_id,
+                    hb.ts,
+                    hb.data.get("version"),
+                    hb.data.get("epoch"),
+                    hb.data.get("buffer_size"),
                 ):
                     lost_buffers.append(hb)
             if rejects:

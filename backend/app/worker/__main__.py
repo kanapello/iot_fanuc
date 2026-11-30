@@ -11,6 +11,7 @@ import asyncio
 import contextlib
 import logging
 import signal
+import time
 from datetime import UTC, datetime
 from typing import Any
 
@@ -18,6 +19,7 @@ from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.admin import service as admin
+from app.admin import system
 from app.core.config import Settings, checked_settings
 from app.core.db import create_engine, create_session_factory
 from app.core.logging import setup_logging
@@ -100,6 +102,7 @@ class Worker:
                 log.warning("seq gap: messages lost", extra=gap)
 
     async def tick(self, now: datetime) -> None:
+        started = time.monotonic()
         async with self._session_factory() as session:
             machines = await admin.list_machines_system(session)
         for machine in machines:
@@ -115,6 +118,11 @@ class Worker:
                 await self._notifier.tick(now)
             except Exception:
                 log.exception("notifications failed")
+        try:  # the state of the system (ADR 0015): the notifier of the next tick and the service page see it
+            async with self._session_factory() as session, session.begin():
+                await system.record_worker_tick(session, now, time.monotonic() - started, len(machines))
+        except Exception:
+            log.exception("recording the worker tick failed")
 
     async def run(self) -> None:
         log.info("worker started", extra={"interval_s": self._settings.worker_interval_s})
