@@ -2,9 +2,11 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { type ArchiveRow, api, query, type RepairRequest } from "../../api/client";
 import { t } from "../../shared/i18n";
+import { useMe } from "../../shared/session";
 import { formatDate } from "../geometry/common";
 import { formatDay, formatMoment, machinePlace, PlanStatusChip, RequestStatusChip } from "../repairs/common";
 import { useSchedule } from "../repairs/MaintenancePanel";
+import { SystemStatePanel } from "./SystemState";
 
 const hours = (value: number) => value.toLocaleString("ru-RU", { maximumFractionDigits: 1 });
 
@@ -82,14 +84,17 @@ function OpenRequests() {
   );
 }
 
-/** The service screen: maintenance reminders, open repair requests and the index of the geometry archive. */
+/** The service screen: the state of the system (the service and the superadmin only), maintenance reminders,
+ * open repair requests and the index of the geometry archive. */
 export function ServicePage() {
+  const { data: me } = useMe();
   const { data: rows, isLoading } = useQuery({
     queryKey: ["ballbar-archive"],
     queryFn: () => api<ArchiveRow[]>("/geometry/machines"),
   });
   return (
     <div className="space-y-4">
+      {me?.menu.system && <SystemStatePanel />}
       <MaintenanceReminders />
       <OpenRequests />
       <h1 className="text-xl font-semibold">{t.service.archive}</h1>
