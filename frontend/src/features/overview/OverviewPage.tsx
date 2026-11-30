@@ -15,7 +15,7 @@ import { Chart } from "../../shared/Chart";
 import { count, duration, number, percent, percentChange, percentValue, plural, points } from "../../shared/format";
 import { t } from "../../shared/i18n";
 import { useShellNode } from "../../shared/Shell";
-import { STATE_COLORS, STATE_ORDER, stateLabel } from "../../shared/states";
+import { STATE_COLORS, STATE_ORDER, stateLabel, stateStyle } from "../../shared/states";
 import { useLive } from "../../shared/useLive";
 import { ChangePp } from "./ChangePp";
 import { MachinePanel } from "./MachinePanel";
@@ -258,8 +258,8 @@ function LiveCard({
           <button
             key={m.id}
             onClick={() => onPick(m.id)}
-            className="rounded-md px-2 py-1 text-xs font-semibold text-white"
-            style={{ backgroundColor: STATE_COLORS[stateOf(m)] ?? STATE_COLORS.OFFLINE }}
+            className="rounded-md px-2 py-1 text-xs font-semibold"
+            style={stateStyle(stateOf(m))}
             title={stateLabel(stateOf(m))}
           >
             {m.name}

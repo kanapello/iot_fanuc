@@ -1,60 +1,119 @@
 import { useQuery } from "@tanstack/react-query";
+import { type ReactNode, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, type Live, type Machine } from "../../api/client";
-import { clock, number, percent } from "../../shared/format";
+import { percent } from "../../shared/format";
 import { t } from "../../shared/i18n";
+import { PartsVsPlan } from "../../shared/PartsVsPlan";
 import { useShellNode } from "../../shared/Shell";
+import { StateDuration } from "../../shared/StateDuration";
 import { NodePicker, useMe, useNodeSelection } from "../../shared/session";
-import { stateColor, stateLabel } from "../../shared/states";
+import { stateLabel, stateStyle } from "../../shared/states";
 import { useLive, useNow } from "../../shared/useLive";
+import { chooseLayout, GAP, PADDING, TILE } from "./layout";
 
-function Tile({ machine, live, now }: { machine: Machine; live: Live | undefined; now: number }) {
+/** The reason of a stop, or that it is missing; other states show a reason only when there is one. */
+function reasonOf(state: string, live: Live | undefined): string {
+  if (live?.reason) return live.reason.name;
+  return state === "STOP" || state === "ALARM" ? t.dashboard.noReason : "";
+}
+
+/**
+ * A machine on the TV: the state large, how long it lasts by meaning ("в простое 4 мин"), the reason of a stop,
+ * parts against the plan. Text colour by contrast with the state colour (never below 4.5:1). ``compact``: for
+ * many machines — the figures shrink, the state stays large.
+ */
+function Tile({
+  machine,
+  live,
+  now,
+  compact,
+}: {
+  machine: Machine;
+  live: Live | undefined;
+  now: number;
+  compact: boolean;
+}) {
   const state = live?.state ?? "OFFLINE";
-  const since = live?.since ? (now - Date.parse(live.since)) / 1000 : 0;
-  const isDown = state !== "RUN";
+  const seconds = live?.since ? (now - Date.parse(live.since)) / 1000 : null;
+  const reason = reasonOf(state, live);
+  const shift = live?.shift;
+  const parts = <PartsVsPlan good={shift?.good_parts} plan={shift?.plan_now} onColour />;
   return (
     <Link
       to={`/operator/${machine.id}`}
-      className="flex flex-col rounded-2xl p-5 text-white shadow-lg"
-      style={{ backgroundColor: stateColor(state) }}
+      className={`flex min-w-0 flex-col rounded-2xl shadow-lg ${compact ? "p-4" : "p-5"}`}
+      style={{ ...stateStyle(state), minHeight: `${(compact ? TILE.compact : TILE.normal).height}rem` }}
+      data-testid="tile"
+      data-state={state}
     >
-      <div className="flex items-baseline justify-between gap-3">
-        <span className="truncate text-3xl font-bold xl:text-4xl">{machine.name}</span>
-        <span className="tabular text-3xl font-semibold xl:text-4xl" title={t.units.clock}>
-          {clock(since)}
-          <span className="ml-1 align-baseline text-base font-normal opacity-80">{t.units.clock}</span>
-        </span>
+      <div className={`truncate font-bold ${compact ? "text-2xl" : "text-3xl"}`}>{machine.name}</div>
+      <div
+        className={`font-extrabold uppercase leading-[1.1] ${compact ? "text-5xl" : "text-6xl tracking-wide"}`}
+        data-testid="tile-state"
+      >
+        {stateLabel(state)}
       </div>
-      <div className="mt-1 text-4xl font-extrabold uppercase tracking-wide xl:text-5xl">{stateLabel(state)}</div>
-      <div className="mt-2 min-h-[2rem] text-xl font-medium xl:text-2xl">
-        {isDown && state !== "IDLE" ? (live?.reason?.name ?? t.dashboard.noReason) : ""}
+      <div className="mt-1">
+        <StateDuration
+          state={state}
+          seconds={seconds}
+          wordsClass={compact ? "text-lg font-semibold" : "text-2xl font-semibold"}
+          valueClass={compact ? "text-3xl font-bold" : "text-4xl font-bold"}
+        />
       </div>
-      <div className="mt-auto grid grid-cols-3 gap-2 pt-3 text-black/80">
-        <div>
-          <div className="text-sm font-semibold uppercase">{t.dashboard.program}</div>
-          <div className="text-2xl font-bold">{live?.program ?? "—"}</div>
-        </div>
-        <div>
-          <div className="text-sm font-semibold uppercase">{t.dashboard.parts}</div>
-          <div className="tabular text-2xl font-bold">
-            {live?.shift
-              ? `${number(live.shift.good_parts)}${live.shift.plan_now ? ` / ${number(live.shift.plan_now)}` : ""}`
-              : "—"}
+      {compact ? (
+        <div className="mt-1 min-h-[1.75rem] truncate text-xl font-semibold">{reason || (shift ? parts : "")}</div>
+      ) : (
+        <>
+          <div className="mt-1 min-h-[2rem] truncate text-2xl font-semibold">{reason}</div>
+          <div className="mt-auto flex flex-wrap items-end justify-between gap-x-6 gap-y-2 pt-3">
+            <div>
+              <div className="text-base font-semibold uppercase">{t.dashboard.program}</div>
+              <div className="text-3xl font-bold">{live?.program ?? "—"}</div>
+            </div>
+            <div>
+              <div className="text-base font-semibold uppercase">{t.dashboard.parts}</div>
+              <div className="text-3xl font-bold">{parts}</div>
+            </div>
+            <div className="text-right">
+              <div className="text-base font-semibold uppercase">{t.dashboard.oeeShift}</div>
+              <div className="tabular text-3xl font-bold">{percent(shift?.oee)}</div>
+            </div>
           </div>
-        </div>
-        <div className="text-right">
-          <div className="text-sm font-semibold uppercase">{t.dashboard.oeeShift}</div>
-          <div className="tabular text-2xl font-bold">{percent(live?.shift?.oee)}</div>
-        </div>
-      </div>
+        </>
+      )}
     </Link>
   );
 }
 
-function Board({ siteId, areaId, header }: { siteId: number | null; areaId: number | null; header?: React.ReactNode }) {
+function useViewport(): { width: number; height: number } {
+  const read = () => ({ width: window.innerWidth, height: window.innerHeight });
+  const [size, setSize] = useState(read);
+  useEffect(() => {
+    const onResize = () => setSize({ width: window.innerWidth, height: window.innerHeight });
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+  return size;
+}
+
+function Board({
+  siteId,
+  areaId,
+  header,
+  fit = false,
+}: {
+  siteId: number | null;
+  areaId: number | null;
+  header?: ReactNode;
+  /** The TV: everything on one screen — compact tiles when the normal ones do not fit. */
+  fit?: boolean;
+}) {
   const { data: machines } = useQuery({ queryKey: ["machines"], queryFn: () => api<Machine[]>("/machines") });
   const { machines: live, connected } = useLive();
   const now = useNow();
+  const viewport = useViewport();
 
   const visible = (machines ?? []).filter((m) => (areaId ? m.area_id === areaId : !siteId || m.site_id === siteId));
   const groups = [
@@ -63,6 +122,18 @@ function Board({ siteId, areaId, header }: { siteId: number | null; areaId: numb
     ).entries(),
   ];
   const manySites = new Set(visible.map((m) => m.site_id)).size > 1;
+  const inGroup = (key: string) => visible.filter((m) => `${m.site_id}:${m.area_id}` === key);
+  const layout = fit
+    ? chooseLayout(
+        viewport.width,
+        viewport.height,
+        groups.map(([key]) => inGroup(key).length),
+      )
+    : null;
+  const compact = layout?.compact ?? false;
+  useRootFont(layout?.rootPx ?? null);
+  // auto-fill: as many columns as the screen holds; on the TV the minimum widths are those of the layout
+  const minWidth = fit ? (compact ? TILE.compact : TILE.normal).minWidth : 24;
 
   return (
     <>
@@ -75,19 +146,40 @@ function Board({ siteId, areaId, header }: { siteId: number | null; areaId: numb
       {!machines && <p className="text-2xl text-slate-400">{t.common.loading}</p>}
       {machines && !visible.length && <p className="text-2xl text-slate-400">{t.common.noData}</p>}
       {groups.map(([key, { site, area }]) => (
-        <section key={key} className="mb-6">
+        <section key={key} style={{ marginBottom: `${GAP}rem` }}>
           <h2 className="mb-3 text-2xl font-semibold text-slate-300">{manySites ? `${site} · ${area}` : area}</h2>
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
-            {visible
-              .filter((m) => `${m.site_id}:${m.area_id}` === key)
-              .map((m) => (
-                <Tile key={m.id} machine={m} live={live[m.id] ?? m.live ?? undefined} now={now} />
-              ))}
+          <div
+            className="grid"
+            style={{
+              gap: `${GAP}rem`,
+              gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, ${minWidth}rem), 1fr))`,
+            }}
+            data-compact={compact || undefined}
+          >
+            {inGroup(key).map((m) => (
+              <Tile key={m.id} machine={m} live={live[m.id] ?? m.live ?? undefined} now={now} compact={compact} />
+            ))}
           </div>
         </section>
       ))}
     </>
   );
+}
+
+/**
+ * The TV page sizes everything in rem from the root font of the layout: the screen and the number of machines
+ * (features/dashboard/layout.ts). Restored when the page is left.
+ */
+function useRootFont(px: number | null): void {
+  useEffect(() => {
+    if (px === null) return;
+    const root = document.documentElement;
+    const previous = root.style.fontSize;
+    root.style.fontSize = `${px.toFixed(2)}px`;
+    return () => {
+      root.style.fontSize = previous;
+    };
+  }, [px]);
 }
 
 /** Shop-floor TV (and its area link): full screen, no menu, own site and area pickers. */
@@ -98,8 +190,9 @@ export function DashboardPage() {
   // an area in the address (TV dashboard) wins over the picker
   const areaId = areaParam ? Number(areaParam) : selection.areaId;
   return (
-    <div className="min-h-full p-5">
+    <div className="min-h-full" style={{ padding: `${PADDING}rem` }}>
       <Board
+        fit
         siteId={areaParam ? null : selection.siteId}
         areaId={areaId}
         header={
