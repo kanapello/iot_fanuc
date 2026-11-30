@@ -27,6 +27,7 @@ from typing import Any
 
 from collector.config import MINIMAL_SIGNALS, PartCounterConfig
 from collector.drivers.base import Alarm, DriverConnectionError, DriverError, MachineSnapshot
+from collector.drivers.focas_record import Recorder, RecordingLibrary
 
 log = logging.getLogger(__name__)
 
@@ -179,8 +180,14 @@ class FanucFocasDriver:
         part_counter: PartCounterConfig | None = None,
         timeout_s: int = 10,
         signals: Collection[str] = MINIMAL_SIGNALS,
+        *,
+        library: Any | None = None,
+        recorder: Recorder | None = None,
     ) -> None:
-        self._lib = load_library(library_path)
+        """``library``: an object with the functions of Fwlib instead of loading ``library_path`` (replay);
+        ``recorder``: also write every call and its result to a recording (ADR 0014)."""
+        lib = library if library is not None else load_library(library_path)
+        self._lib = RecordingLibrary(lib, recorder) if recorder is not None else lib
         self._signals = frozenset(signals)
         self._ip = ip
         self._port = port

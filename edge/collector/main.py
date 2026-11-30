@@ -14,8 +14,16 @@ from functools import partial
 from pathlib import Path
 
 from collector.buffer import Buffer
-from collector.config import CollectorConfig, FanucFocasMachine, MachineConfig, SimulatorMachine, load_config
+from collector.config import (
+    CollectorConfig,
+    FanucFocasMachine,
+    MachineConfig,
+    ReplayMachine,
+    SimulatorMachine,
+    load_config,
+)
 from collector.drivers.base import MachineDriver
+from collector.drivers.focas_record import Recorder, ReplayClock, ReplayLibrary, load_recording
 from collector.drivers.simulator import SimulatorDriver, load_scenario
 from collector.health import run_heartbeat
 from collector.messages import MessageFactory
@@ -42,15 +50,43 @@ class LaggedClock:
 
 
 def build_driver(
-    config: CollectorConfig, machine: MachineConfig, clock: LaggedClock, recent_since: float | None = None
+    config: CollectorConfig,
+    machine: MachineConfig,
+    clock: LaggedClock,
+    recent_since: float | None = None,
+    replay_clock: ReplayClock | None = None,
 ) -> MachineDriver:
     if isinstance(machine, FanucFocasMachine):
         if config.focas is None:
             raise ValueError("config section 'focas.library_path' is required for fanuc_focas machines")
         from collector.drivers.fanuc_focas import FanucFocasDriver
 
+        recorder = None
+        if machine.record:
+            meta = {
+                "machine": machine.id,
+                "signals": list(machine.signals),
+                "part_counter": machine.part_counter.model_dump(),
+                "poll_interval_s": machine.poll_interval_ms / 1000,
+            }
+            recorder = Recorder(machine.record, "collector", meta)
+            log.info("%s: recording FOCAS calls to %s", machine.id, machine.record)
         return FanucFocasDriver(
-            config.focas.library_path, machine.ip, machine.port, machine.part_counter, signals=machine.signals
+            config.focas.library_path,
+            machine.ip,
+            machine.port,
+            machine.part_counter,
+            signals=machine.signals,
+            recorder=recorder,
+        )
+    if isinstance(machine, ReplayMachine):
+        from collector.drivers.fanuc_focas import FanucFocasDriver
+
+        if replay_clock is None:
+            raise ValueError("a replay machine needs its replay clock")
+        library = ReplayLibrary(load_recording(machine.recording), replay_clock)
+        return FanucFocasDriver(
+            "", f"replay:{machine.id}", part_counter=machine.part_counter, signals=machine.signals, library=library
         )
     scenario = load_scenario(machine.profile, config.scenarios_dir)
     recent = load_scenario(machine.recent_profile, config.scenarios_dir) if machine.recent_profile else None
@@ -110,6 +146,35 @@ def history_to_replay(config: CollectorConfig, buffer: Buffer) -> set[str]:
     return wanted
 
 
+def replay_clock_for(machine: ReplayMachine, now: datetime) -> tuple[ReplayClock, float]:
+    """The clock of a replay and the length of the recording: the moments of the recording as they were
+    (``keep_time``), else moved to end now (as fast as possible) or to start now (with pauses)."""
+    recording = load_recording(machine.recording)
+    duration = recording.duration_s
+    moved = now - timedelta(seconds=duration) if machine.speed == 0 else now
+    return ReplayClock(recording.started if machine.keep_time else moved), duration
+
+
+def run_replay(
+    poller: MachinePoller,
+    clock: ReplayClock,
+    duration_s: float,
+    interval_s: float,
+    speed: float,
+    stop: threading.Event,
+) -> None:
+    """Poll through the recording, one poll interval of its time at a time; then the machine stops."""
+    log.info("%s: replaying %.0f s of FOCAS calls (speed %s)", poller.machine_id, duration_s, speed or "max")
+    t = 0.0
+    while t <= duration_s and not stop.is_set():
+        clock.advance_to(t)
+        poller.poll_once()
+        if speed > 0:
+            stop.wait(interval_s / speed)
+        t += interval_s
+    log.info("%s: replay finished", poller.machine_id)
+
+
 def run_machine(
     poller: MachinePoller, clock: LaggedClock, step: Callable[[float], float], stop: threading.Event
 ) -> None:
@@ -138,9 +203,13 @@ def run(config: CollectorConfig, stop: threading.Event) -> None:
         step: Callable[[float], float] = lambda _lag: 1.0  # noqa: E731
         if isinstance(machine, SimulatorMachine) and machine.id in replay:
             clock.lag_s, step = machine.backfill_hours * 3600, machine.backfill_step
+        replay_clock, duration_s = (
+            replay_clock_for(machine, datetime.now(UTC)) if isinstance(machine, ReplayMachine) else (None, 0.0)
+        )
+        timing: LaggedClock | ReplayClock = replay_clock or clock
         poller = MachinePoller(
             machine.id,
-            build_driver(config, machine, clock, switched.get(machine.id)),
+            build_driver(config, machine, clock, switched.get(machine.id), replay_clock),
             MessageFactory(
                 config.org, config.site, config.collector_id, machine.id, partial(buffer.next_seq, machine.id)
             ),
@@ -148,13 +217,17 @@ def run(config: CollectorConfig, stop: threading.Event) -> None:
             poll_interval_s=machine.poll_interval_ms / 1000,
             keyframe_interval_s=config.keyframe_interval_s,
             signals=machine.signals,
-            now=clock.now,
-            monotonic=clock.monotonic,
+            now=timing.now,
+            monotonic=timing.monotonic,
         )
         pollers.append(poller)
-        threads.append(
-            threading.Thread(target=run_machine, args=(poller, clock, step, stop), name=f"poller-{machine.id}")
-        )
+        if isinstance(machine, ReplayMachine) and replay_clock is not None:
+            target: Callable[..., None] = run_replay
+            interval_s = machine.poll_interval_ms / 1000
+            args: tuple[object, ...] = (poller, replay_clock, duration_s, interval_s, machine.speed, stop)
+        else:
+            target, args = run_machine, (poller, clock, step, stop)
+        threads.append(threading.Thread(target=target, args=args, name=f"poller-{machine.id}"))
     publisher.start()
     threads.append(
         threading.Thread(

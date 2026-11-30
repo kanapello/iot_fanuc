@@ -83,6 +83,22 @@ class FanucFocasMachine(_MachineBase):
     # 1 s by default; 2-5 s for a control that answers slowly. Faster is not allowed.
     poll_interval_ms: int = Field(default=1000, ge=1000, le=5000)
     part_counter: PartCounterConfig = PartCounterConfig()
+    # Write every FOCAS call the driver makes, with its result, to this JSONL file (ADR 0014): the calls
+    # stay the same, nothing is added; no address of the control is written. Off by default.
+    record: str | None = None
+
+
+class ReplayMachine(_MachineBase):
+    """The real Fanuc driver over a recording of FOCAS calls instead of a control (ADR 0014)."""
+
+    driver: Literal["replay"]
+    recording: str
+    # 0: as fast as possible; 1: with the pauses of the recording; 2: twice as fast, and so on
+    speed: float = Field(default=0.0, ge=0)
+    # False: the recording is moved in time to end now (fast) or to start now (with pauses);
+    # True: the moments of the recording as they were (tests)
+    keep_time: bool = False
+    part_counter: PartCounterConfig = PartCounterConfig()
 
 
 class SimulatorMachine(_MachineBase):
@@ -115,7 +131,7 @@ class SimulatorMachine(_MachineBase):
         return self
 
 
-MachineConfig = Annotated[FanucFocasMachine | SimulatorMachine, Field(discriminator="driver")]
+MachineConfig = Annotated[FanucFocasMachine | SimulatorMachine | ReplayMachine, Field(discriminator="driver")]
 
 
 class CollectorConfig(_Model):
