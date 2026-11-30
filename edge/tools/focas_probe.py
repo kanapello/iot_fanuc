@@ -22,6 +22,11 @@ Every signal is read on its own: a failure of one does not stop the others.
 
 ``--out probe.txt`` also appends everything to a UTF-8 file.
 
+``--record probe.jsonl`` writes every FOCAS call the probe makes anyway, with its return code and the raw
+bytes of the structures, as JSON Lines: a recording that replays later through the collector's driver
+without the machine (ADR 0014, edge/tests/recordings). No call is added; no IP address or host name is
+written.
+
 Fwlib64.dll loads its companions (fwlibe64.dll, fwlib0iD64.dll) by bare name
 when it connects. That lookup follows the classic DLL search (PATH), which
 ``os.add_dll_directory`` does not change: on a live control it ended in
@@ -37,11 +42,13 @@ from __future__ import annotations
 
 import argparse
 import ctypes
+import json
 import os
 import re
 import sys
 import time
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -389,6 +396,109 @@ def load_library(path: str) -> Any:
             f"Текущий Python — {bits}-битный; разрядность библиотеки должна совпадать "
             "(Fwlib64.dll → 64-битный Python, Fwlib32.dll / libfwlib32.so → 32-битный)."
         ) from exc
+
+
+# ---------------------------------------------------------------- recording (--record)
+# The same format as edge/collector/drivers/focas_record.py (ADR 0014), kept here so that the probe stays one
+# file; test_focas_record.py replays a probe recording through the collector's driver.
+
+RECORDING_FORMAT = "focas-recording"
+RECORDING_VERSION = 1
+_NO_ARGUMENTS = frozenset({"cnc_allclibhndl3"})  # the address of the control is among them: none is written
+_HANDLE_LESS = frozenset({"cnc_allclibhndl3", "cnc_startupprocess", "cnc_exitprocess", "cnc_freelibhndl"})
+
+
+def _describe(value: Any) -> Any:
+    if isinstance(value, ctypes.Structure | ctypes.Union):
+        return {name: _describe(getattr(value, name)) for name, *_ in value._fields_}
+    if isinstance(value, ctypes.Array):
+        if value._type_ is ctypes.c_char:
+            return bytes(value).split(b"\x00", 1)[0].decode("ascii", errors="replace")
+        return [_describe(item) for item in value]
+    if isinstance(value, ctypes._SimpleCData):
+        return _describe(value.value)
+    if isinstance(value, bytes):
+        return value.split(b"\x00", 1)[0].decode("ascii", errors="replace")
+    return value
+
+
+def _recorded_arg(function: str, arg: Any) -> dict[str, Any] | None:
+    if function in _NO_ARGUMENTS:
+        return None
+    target = getattr(arg, "_obj", None)
+    if target is None and isinstance(arg, ctypes.Array | ctypes.Structure):
+        target = arg
+    if target is not None:
+        return {"out": {"type": type(target).__name__, "hex": bytes(target).hex(), "fields": _describe(target)}}
+    if isinstance(arg, ctypes._SimpleCData) and isinstance(arg.value, int):
+        return {"in": arg.value}
+    if isinstance(arg, int) and not isinstance(arg, bool):
+        return {"in": arg}
+    return None  # strings (the IP address, the log path) are never written
+
+
+class CallRecorder:
+    def __init__(self, path: str, meta: dict[str, Any]) -> None:
+        self._file = Path(path).expanduser().open("w", encoding="utf-8")
+        self._t0 = time.monotonic()
+        started = datetime.now(UTC)
+        header = {
+            "kind": RECORDING_FORMAT,
+            "version": RECORDING_VERSION,
+            "started": started.strftime("%Y-%m-%dT%H:%M:%S.") + f"{started.microsecond // 1000:03d}Z",
+            "source": "probe",
+            "signals": ["status", "program", "part_count", "alarms"],
+            "part_counter": {"source": "macro", "address": 3901},  # the probe also reads parameter 6711
+            **meta,
+        }
+        self._write(header)
+
+    def _write(self, record: dict[str, Any]) -> None:
+        self._file.write(json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\n")
+        self._file.flush()
+
+    def call(self, function: str, code: int, args: tuple[Any, ...]) -> None:
+        recorded = args if function in _HANDLE_LESS else args[1:]
+        self._write(
+            {
+                "t": round(time.monotonic() - self._t0, 4),
+                "fn": function,
+                "rc": int(code),
+                "args": [_recorded_arg(function, a) for a in recorded],
+            }
+        )
+
+    def close(self) -> None:
+        self._file.close()
+
+
+class _RecordedFunction:
+    def __init__(self, name: str, func: Any, recorder: CallRecorder) -> None:
+        object.__setattr__(self, "_name", name)
+        object.__setattr__(self, "_func", func)
+        object.__setattr__(self, "_recorder", recorder)
+
+    def __setattr__(self, key: str, value: Any) -> None:
+        setattr(self._func, key, value)
+
+    def __getattr__(self, key: str) -> Any:
+        return getattr(self._func, key)
+
+    def __call__(self, *args: Any) -> Any:
+        code = self._func(*args)
+        self._recorder.call(self._name, int(code) if code is not None else 0, args)
+        return code
+
+
+class RecordingLibrary:
+    """The loaded Fwlib for the probe, writing every call: the probe makes exactly the calls it made before."""
+
+    def __init__(self, library: Any, recorder: CallRecorder) -> None:
+        self._library = library
+        self._recorder = recorder
+
+    def __getattr__(self, name: str) -> Any:
+        return _RecordedFunction(name, getattr(self._library, name), self._recorder)
 
 
 @dataclass
@@ -929,6 +1039,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--interval", type=float, default=1.0, help="период для --watch, с")
     parser.add_argument("--log", default="focas.log", help="файл журнала библиотеки (только Linux)")
     parser.add_argument("--out", help="дописывать весь вывод ещё и в этот файл (UTF-8), параллельно с экраном")
+    parser.add_argument(
+        "--record",
+        help="записывать сырые результаты вызовов FOCAS в этот файл (JSONL) для стенда без станка; адреса не пишутся",
+    )
     return parser
 
 
@@ -989,10 +1103,20 @@ def main(argv: list[str] | None = None) -> int:
 def _run(args: argparse.Namespace, out: Output) -> int:
     out.file_only(f"=== focas_probe {time.strftime('%Y-%m-%d %H:%M:%S %z')}: {args.ip}:{args.port}, {args.lib} ===")
     try:
-        probe = FocasProbe(load_library(args.lib))
+        library = load_library(args.lib)
     except ProbeSetupError as exc:
         out.line(f"ОШИБКА: {exc}", error=True)
         return 2
+    recorder = None
+    if args.record:
+        try:
+            recorder = CallRecorder(args.record, {"poll_interval_s": args.interval if args.watch else None})
+        except OSError as exc:
+            out.line(f"ОШИБКА: не удалось открыть файл записи {args.record}: {exc}", error=True)
+            return 2
+        out.line(f"Запись вызовов FOCAS: {args.record}")
+        library = RecordingLibrary(library, recorder)
+    probe = FocasProbe(library)
 
     try:
         probe.startup(args.log)
@@ -1027,6 +1151,8 @@ def _run(args: argparse.Namespace, out: Output) -> int:
     finally:
         probe.disconnect()
         probe.shutdown()
+        if recorder is not None:
+            recorder.close()
 
 
 if __name__ == "__main__":
