@@ -78,6 +78,7 @@ edge/
 │   ├── drivers/
 │   │   ├── base.py          # интерфейс MachineDriver
 │   │   ├── fanuc_focas.py   # ctypes-обёртка над Fwlib
+│   │   ├── focas_record.py  # запись вызовов FOCAS и их воспроизведение (драйвер replay, ADR 0014)
 │   │   └── simulator.py     # эмулятор станка
 │   ├── poller.py            # цикл опроса одного станка (поток)
 │   ├── buffer.py            # SQLite store-and-forward
@@ -98,6 +99,9 @@ class MachineDriver(Protocol):
     def read_alarms(self) -> list[Alarm]: ...
 ```
 Реализации: `FanucFocasDriver`, `SimulatorDriver`; позже `OpcUaDriver`, `MTConnectDriver`, `SiemensDriver`.
+`FanucFocasDriver` работает и поверх записи вызовов FOCAS (драйвер `replay`, ADR 0014): запись пробы
+(`--record`) или коллектора (`record:` у станка) воспроизводится без стойки; реальные записи —
+`edge/tests/recordings/`, их сверяет с эталоном тест backend.
 
 ### 3.5. Сигналы Fanuc 0i-MD (FOCAS2)
 Система по отношению к стойке **только читает**: функций записи в ЧПУ (`cnc_wr*`, `pmc_wr*`, загрузка и

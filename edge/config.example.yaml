@@ -25,6 +25,12 @@ machines:
     # What is read. The minimum (default) is enough for the timeline and OEE. Add feed_actual,
     # spindle_speed, spindle_load only after `focas_probe.py --recon` and timing on this control.
     signals: [status, program, part_count, alarms]
+    # record: ./data/m07-focas.jsonl   # while commissioning: every FOCAS call and its result (ADR 0014)
+  # The real Fanuc driver over a recording instead of a control (a bench without the machine):
+  # - id: m07-replay
+  #   driver: replay
+  #   recording: ./recordings/0i-md-2026-12-03-cycle.jsonl
+  #   speed: 0                       # 0 as fast as possible, 1 with the pauses of the recording
   - id: sim01
     driver: simulator
     profile: milling_normal

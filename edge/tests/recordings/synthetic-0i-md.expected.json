@@ -1,0 +1,21 @@
+{
+  "note": "By hand from the script in synthetic.py, not from a run. Seconds from the start of the recording; the default state rules (offline after 30 s, IDLE -> STOP after 120 s, intervals shorter than 5 s glued). The collector reconnects at 381 (backoff 1, 2, 4, 8, 16, 30 s after the loss at 320).",
+  "tolerance_s": 1,
+  "intervals": [
+    ["IDLE", 0, 20],
+    ["RUN", 20, 80],
+    ["IDLE", 80, 90],
+    ["RUN", 90, 150],
+    ["IDLE", 150, 180],
+    ["RUN", 180, 210],
+    ["ALARM", 210, 240],
+    ["IDLE", 240, 260],
+    ["RUN", 260, 320],
+    ["OFFLINE", 320, 381],
+    ["IDLE", 381, 420]
+  ],
+  "parts": 3,
+  "part_count": {"first": 100, "last": 103},
+  "alarms": [["SV0401", 210]],
+  "program": "O1234"
+}
