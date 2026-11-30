@@ -115,6 +115,18 @@ async def list_annotations(
     return [dict(r._mapping) for r in rows]
 
 
+async def reason_usage(session: AsyncSession, machine_id: int, since: datetime) -> dict[int, int]:
+    """How many stops of the machine since ``since`` the operators gave each reason (by the start of the stop)."""
+    rows = await session.execute(
+        text(
+            "SELECT reason_id, count(*) AS n FROM downtime_annotations "
+            "WHERE machine_id = :m AND start_ts >= :since GROUP BY reason_id"
+        ),
+        {"m": machine_id, "since": since},
+    )
+    return {int(r.reason_id): int(r.n) for r in rows}
+
+
 async def current_reason(
     session: AsyncSession, machine_id: int, since: datetime, now: datetime
 ) -> dict[str, Any] | None:
