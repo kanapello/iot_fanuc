@@ -398,6 +398,8 @@ def foreign_calls(w: World) -> dict[tuple[str, str], list[Call]]:
             Call(f"/repair-requests/{request}/void", "hidden", json={"reason": "hacked"})
         ],
         ("GET", "/service-engineers"): [Call("/service-engineers", "hidden", service_only=True)],
+        # the state of the installation: the service and the superadmin only
+        ("GET", "/system/state"): [Call("/system/state", "hidden", service_only=True)],
         ("GET", "/maintenance"): [
             Call("/maintenance", "clean"),
             Call("/maintenance", "empty", params={"machine_id": m}),
