@@ -47,11 +47,14 @@ async def list_machines_system(session: AsyncSession, active_only: bool = True) 
 
 
 async def list_collectors_system(session: AsyncSession) -> list[dict[str, Any]]:
-    """Every collector with its site, organization, heartbeat and lost buffer: for notifications only."""
+    """Every collector with its site, organization, heartbeat, version, buffer and active machines: for
+    notifications and the state of the system (the service), not for customers."""
     rows = await session.execute(
         text(
             "SELECT c.id, c.name, c.site_id, s.name AS site_name, s.org_id, o.name AS org_name, c.last_heartbeat, "
-            "c.buffer_lost_at FROM collectors c JOIN sites s ON s.id = c.site_id "
+            "c.buffer_lost_at, c.version, c.buffer_size, "
+            "(SELECT count(*) FROM machines m WHERE m.collector_id = c.id AND m.is_active) AS machines "
+            "FROM collectors c JOIN sites s ON s.id = c.site_id "
             "JOIN organizations o ON o.id = s.org_id ORDER BY c.id"
         )
     )
@@ -189,7 +192,12 @@ async def register_machines(
 
 
 async def record_heartbeat(
-    session: AsyncSession, collector_id: str, ts: datetime, version: str | None, epoch: str | None
+    session: AsyncSession,
+    collector_id: str,
+    ts: datetime,
+    version: str | None,
+    epoch: str | None,
+    buffer_size: int | None = None,
 ) -> bool:
     """Store the latest heartbeat. Returns True if the collector reported a new buffer epoch.
 
@@ -208,9 +216,9 @@ async def record_heartbeat(
     await session.execute(
         text(
             "UPDATE collectors SET last_heartbeat = :ts, version = :version, epoch = COALESCE(:epoch, epoch), "
-            "buffer_lost_at = CASE WHEN :lost THEN :ts ELSE buffer_lost_at END WHERE id = :id"
+            "buffer_size = :buffer, buffer_lost_at = CASE WHEN :lost THEN :ts ELSE buffer_lost_at END WHERE id = :id"
         ),
-        {"id": collector_id, "ts": ts, "version": version, "epoch": epoch, "lost": lost},
+        {"id": collector_id, "ts": ts, "version": version, "epoch": epoch, "lost": lost, "buffer": buffer_size},
     )
     return lost
 

@@ -90,10 +90,63 @@ export interface Me {
     alarms: boolean;
     repairs: boolean;
     repairs_manage: boolean;
+    system: boolean;
   };
   kiosk: { machine_id: number | null; area_id: number | null } | null;
   organizations: { id: number; code: string; name: string }[];
   sites: SiteNode[];
+}
+
+/** GET /system/state: the installation itself, for the service and the superadmin (ADR 0015). */
+export interface SystemCollector {
+  id: string;
+  name: string;
+  org_name: string;
+  site_name: string;
+  version: string | null;
+  outdated: boolean;
+  last_heartbeat: string | null;
+  online: boolean;
+  buffer_size: number | null;
+  machines: number;
+  last_data_at: string | null;
+  lag_s: number | null;
+  late: boolean;
+  buffer_high: boolean;
+}
+
+export interface BackupRun {
+  ok: boolean;
+  finished_at: string;
+  message: string;
+}
+
+export interface SystemState {
+  now: string;
+  collectors: SystemCollector[];
+  ingest: { lag_s: number | null; last_data_at: string | null };
+  worker: {
+    last_tick_at: string | null;
+    tick_s: number | null;
+    machines: number | null;
+    queue_machines: number;
+    queue_oldest_at: string | null;
+    queue_wait_s: number | null;
+    slow: boolean;
+    queue_late: boolean;
+  };
+  backups: { backup: BackupRun | null; restore_check: BackupRun | null; last_good_backup: BackupRun | null };
+  thresholds: {
+    ingest_lag_s: number;
+    ingest_minutes: number;
+    buffer_messages: number;
+    buffer_minutes: number;
+    worker_tick_s: number;
+    worker_minutes: number;
+    dirty_minutes: number;
+    collector_min_version: string;
+    backup_stale_hours: number;
+  };
 }
 
 export interface ShiftLive {

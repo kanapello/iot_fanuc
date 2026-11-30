@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from redis.asyncio import Redis
 from sqlalchemy.exc import IntegrityError
 
-from app.admin import crud, identity, journal
+from app.admin import crud, identity, journal, system
 from app.admin import service as admin
 from app.admin.recalc import after_reference_change
 from app.api.deps import (
@@ -115,6 +115,7 @@ async def auth_me(scope: CurrentScope, session: Session) -> dict[str, Any]:
             "alarms": scope.has(ANALYTICS_VIEW),
             "repairs": scope.has(REPAIRS_VIEW),
             "repairs_manage": scope.has(REPAIRS_MANAGE),
+            "system": scope.installation_staff,
         },
         "kiosk": None if kiosk is None else {"machine_id": kiosk.machine_id, "area_id": kiosk.area_id},
         "organizations": [o for o in tree["organizations"] if o["id"] in scope.visible_org_ids],
@@ -232,6 +233,15 @@ async def list_collectors(scope: CurrentScope, session: Session, settings: Setti
             }
         )
     return result
+
+
+@router.get("/system/state", tags=["system"])
+async def system_state(scope: CurrentScope, session: Session, settings: SettingsDep) -> dict[str, Any]:
+    """The state of the installation itself (ADR 0015): collectors of every customer (version, heartbeat,
+    buffer, delivery), the worker, the last backups. Only the service and the superadmin."""
+    if not scope.installation_staff:
+        raise FORBIDDEN
+    return await system.snapshot(session, settings, datetime.now(UTC))
 
 
 # ---------------------------------------------------------------- timeline / OEE / reports

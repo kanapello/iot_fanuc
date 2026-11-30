@@ -27,7 +27,9 @@ _SAMPLE_COLUMNS = "ts, connected, mode, run, alarm, emergency, program, part_cou
 
 
 async def mark_dirty(session: AsyncSession, machines: Mapping[int, datetime]) -> None:
-    """Tell the worker that data of ``machine`` changed at or after the given time."""
+    """Tell the worker that data of ``machine`` changed at or after the given time.
+
+    ``marked_at`` (when the row appeared) is kept by a re-mark: its age shows a worker that does not keep up."""
     if not machines:
         return
     await session.execute(
@@ -37,6 +39,14 @@ async def mark_dirty(session: AsyncSession, machines: Mapping[int, datetime]) ->
         ),
         [{"machine_id": m, "from_ts": ts} for m, ts in sorted(machines.items())],
     )
+
+
+async def dirty_backlog(session: AsyncSession) -> dict[str, Any]:
+    """The queue of the timeline: how many machines wait and since when the oldest mark waits."""
+    row = (
+        await session.execute(text("SELECT count(*) AS machines, min(marked_at) AS oldest FROM timeline_dirty"))
+    ).one()
+    return {"machines": int(row.machines), "oldest_at": row.oldest}
 
 
 async def load_rules(session: AsyncSession, machine_id: int) -> Rules:

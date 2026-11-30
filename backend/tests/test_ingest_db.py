@@ -241,22 +241,25 @@ async def test_heartbeat_and_lost_buffer(
 ) -> None:
     await seed_reference(session_factory)
 
-    def heartbeat(ts: str, epoch: str, version: str = "0.1.0") -> tuple[str, bytes]:
-        data = {"version": version, "uptime_s": 1, "epoch": epoch}
+    def heartbeat(ts: str, epoch: str, version: str = "0.1.0", buffer: int = 0) -> tuple[str, bytes]:
+        data = {"version": version, "uptime_s": 1, "epoch": epoch, "buffer_size": buffer}
         return encode(make_message("heartbeat", ts=ts, data=data))
 
     async def collector() -> Any:
         async with session_factory() as session:
             return (
-                await session.execute(text("SELECT version, last_heartbeat, epoch, buffer_lost_at FROM collectors"))
+                await session.execute(
+                    text("SELECT version, last_heartbeat, epoch, buffer_lost_at, buffer_size FROM collectors")
+                )
             ).one()
 
     with caplog.at_level(logging.WARNING, logger="app.ingest.service"):
-        newer, older = heartbeat("2026-11-16T19:05:00.000Z", "e1"), heartbeat("2026-11-16T19:00:00.000Z", "e1", "0.0.9")
+        newer = heartbeat("2026-11-16T19:05:00.000Z", "e1", buffer=37)
+        older = heartbeat("2026-11-16T19:00:00.000Z", "e1", "0.0.9", buffer=900)
         assert (await service.handle_batch([newer, older])).heartbeats == 2
         await service.handle_batch([older])  # late redelivery must not move the clock back
         row = await collector()
-        assert (row.version, row.epoch, row.buffer_lost_at) == ("0.1.0", "e1", None)
+        assert (row.version, row.epoch, row.buffer_lost_at, row.buffer_size) == ("0.1.0", "e1", None, 37)
         assert row.last_heartbeat == datetime(2026, 11, 16, 19, 5, tzinfo=UTC)
         assert not [r for r in caplog.records if "buffer lost" in r.getMessage()]
 

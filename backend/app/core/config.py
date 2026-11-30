@@ -81,6 +81,22 @@ class Settings(BaseSettings):
     # no successful backup for longer than this: the service and the superadmin are told
     backup_stale_hours: float = 26.0
 
+    # Self-monitoring (ADR 0015): the service and the superadmin are told when the installation itself is in
+    # trouble. Delivery: the freshest telemetry of a collector with a live heartbeat arrives later than
+    # monitor_ingest_lag_s, or none arrives, for monitor_ingest_minutes.
+    monitor_ingest_lag_s: float = 60.0
+    monitor_ingest_minutes: float = 5.0
+    # the buffer of a collector (heartbeat buffer_size) above this many messages for this many minutes
+    monitor_buffer_messages: int = 1000
+    monitor_buffer_minutes: float = 10.0
+    # a tick of the worker longer than monitor_worker_tick_s for monitor_worker_minutes, or a machine waiting
+    # in the queue of the timeline longer than monitor_dirty_minutes
+    monitor_worker_tick_s: float = 30.0
+    monitor_worker_minutes: float = 5.0
+    monitor_dirty_minutes: float = 10.0
+    # collectors of an older version are reported; empty: not checked
+    collector_min_version: str = "0.4.0"
+
     # Overview: a machine is listed as "below usual" when its utilization of the period is lower than
     # its usual level by more than this many percentage points; a program is "slower than the norm"
     # when the median machine time per part exceeds the cycle norm by more than this many percent.

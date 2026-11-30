@@ -185,6 +185,12 @@ class Scope:
     def has(self, permission: str) -> bool:
         return self.superadmin or any(g.allows(permission) for g in self.grants)
 
+    @property
+    def installation_staff(self) -> bool:
+        """The superadmin and the service (granted on no organization): the state of the installation itself
+        (collectors of every customer, the worker, backups) is theirs, not a customer's."""
+        return self.superadmin or any(g.role == "service" and g.org_id is None for g in self.grants)
+
     @cached_property
     def visible_site_ids(self) -> frozenset[int]:
         """Sites the principal has anything to do with."""

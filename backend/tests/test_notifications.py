@@ -15,13 +15,14 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.admin import identity, journal
+from app.admin import identity, journal, system
 from app.api.main import app
 from app.core.config import Settings
 from app.notify import store
 from app.notify.service import MAX_ATTEMPTS, Notifier
 from app.notify.telegram import TelegramApi
 from app.repairs import maintenance, requests
+from app.timeline import service as timeline_service
 from app.worker.__main__ import Worker
 from tests.conftest import Seed, put_samples, seed_reference
 
@@ -430,7 +431,10 @@ async def test_event_types_of_the_profile(plant: Plant, session_factory: Factory
     service = await login(session_factory, "service")
     async with client(service) as http:
         names = [t["type"] for t in (await http.get("/profile/notifications")).json()]
-    assert names == ["alarm", "warning", "collector_offline", "buffer_lost", "repair_new", "maintenance_due", "backup"]
+    assert names == [
+        "alarm", "warning", "collector_offline", "buffer_lost", "repair_new", "maintenance_due", "backup",
+        "ingest_lag", "collector_buffer", "worker_lag", "collector_version",
+    ]  # fmt: skip
     operator = await login(session_factory, "operator_a")
     async with client(operator) as http:
         assert (await http.get("/profile/notifications")).json() == []
@@ -453,18 +457,26 @@ async def backup_run(factory: Factory, kind: str, ok: bool, at: datetime, messag
     )  # fmt: skip
 
 
-async def test_backups_go_to_the_service_and_the_superadmin(plant: Plant, session_factory: Factory) -> None:
-    async with session_factory() as session:
+async def superadmin_with_chat(plant: Plant, factory: Factory) -> str:
+    """The superadmin linked to Telegram (chat 2000); returns their token."""
+    async with factory() as session:
         superadmin = await identity.login(session, SETTINGS, SETTINGS.admin_username, SETTINGS.admin_password)
     assert superadmin is not None
-    async with session_factory() as session, session.begin():
+    async with factory() as session, session.begin():
         user_id = (
             await session.execute(text("SELECT id FROM users WHERE login = :l"), {"l": SETTINGS.admin_username})
         ).scalar_one()
         await session.execute(text("INSERT INTO telegram_chats (user_id, chat_id) VALUES (:u, 2000)"), {"u": user_id})
     plant.chats[2000] = "superadmin"
+    return superadmin
+
+
+async def test_backups_go_to_the_service_and_the_superadmin(plant: Plant, session_factory: Factory) -> None:
+    superadmin = await superadmin_with_chat(plant, session_factory)
     async with client(superadmin) as http:  # the superadmin can switch it off like any other type
-        assert [t["type"] for t in (await http.get("/profile/notifications")).json()] == ["backup"]
+        assert [t["type"] for t in (await http.get("/profile/notifications")).json()] == [
+            "backup", "ingest_lag", "collector_buffer", "worker_lag", "collector_version",
+        ]  # fmt: skip
 
     # the backup container never reported (development): nothing is said, however long
     assert await plant.round(T0) == set()
@@ -502,3 +514,175 @@ async def test_backups_go_to_the_service_and_the_superadmin(plant: Plant, sessio
         assert (await http.put("/profile/notifications", json={"enabled": {"backup": False}})).status_code == 200
     await backup_run(session_factory, "backup", False, later + timedelta(hours=3), "pg_dump failed")
     assert await plant.round(later + timedelta(hours=3, minutes=1)) == {"service"}
+
+
+# ---------------------------------------------------------------- the installation itself (ADR 0015)
+
+INSTALLATION = {"service", "superadmin"}
+
+
+async def heartbeat(factory: Factory, collector: str, at: datetime, version: str = "0.4.0", buffer: int = 0) -> None:
+    await sql(
+        factory,
+        "UPDATE collectors SET last_heartbeat = :t, version = :v, buffer_size = :b WHERE id = :c",
+        t=at, v=version, b=buffer, c=collector,
+    )  # fmt: skip
+
+
+async def delivered(factory: Factory, seed: Seed, at: datetime, lag_s: float) -> None:
+    """A message of the machine of ``seed`` read ``lag_s`` before it was received at ``at``."""
+    collector = seed.machine["collector_id"]
+    await put_samples(factory, seed.machine_id, [{"ts": at - timedelta(seconds=lag_s)}], at, collector=collector)
+    await sql(factory, "DELETE FROM timeline_dirty")  # the queue of the worker is another signal
+
+
+async def test_late_data_goes_to_the_service_and_the_superadmin(plant: Plant, session_factory: Factory) -> None:
+    await superadmin_with_chat(plant, session_factory)
+
+    async def round_at(at: datetime, lag_a: float | None) -> set[str]:
+        """Both collectors on line; A's data arrives with ``lag_a`` (None: none), B's none at all."""
+        await heartbeat(session_factory, "col-a1", at)
+        await heartbeat(session_factory, "col-b1", at)
+        if lag_a is not None:
+            await delivered(session_factory, plant.a, at, lag_a)
+        return await plant.round(at)
+
+    assert await round_at(T0, 90) == set()  # late, but not yet for 5 minutes
+    assert await round_at(T0 + timedelta(minutes=3), 90) == set()
+    assert await round_at(T0 + timedelta(minutes=5), 90) == INSTALLATION  # nobody of the customers
+    texts = plant.texts()
+    assert sum("коллектор «col-a1» (acme · acme/a1): данные приходят с опозданием 90 с" in t for t in texts) == 2
+    assert sum("коллектор «col-b1» (bravo · bravo/b1): данных нет дольше 5 мин" in t for t in texts) == 2
+    assert await round_at(T0 + timedelta(minutes=5, seconds=10), 90) == set()  # no repeat
+
+    # one message in time: the path works again
+    assert await round_at(T0 + timedelta(minutes=5, seconds=20), 1) == INSTALLATION
+    assert plant.texts()[-1] == "✅ Восстановлено: данные коллектора «col-a1» (acme · acme/a1) приходят вовремя"
+    assert await round_at(T0 + timedelta(minutes=5, seconds=30), 1) == set()
+
+    # a collector off line (no heartbeat for 50 s) is the business of "collector_offline": its delay is
+    # neither announced nor "restored" meanwhile
+    await sql(
+        session_factory, "UPDATE collectors SET last_heartbeat = :t WHERE id = 'col-b1'", t=T0 + timedelta(minutes=5)
+    )
+    assert await plant.round(T0 + timedelta(minutes=5, seconds=50)) == set()
+
+
+async def test_a_growing_buffer_goes_to_the_service_and_the_superadmin(plant: Plant, session_factory: Factory) -> None:
+    await superadmin_with_chat(plant, session_factory)
+
+    async def round_at(at: datetime, buffer: int) -> set[str]:
+        await heartbeat(session_factory, "col-a1", at, buffer=buffer)
+        await delivered(session_factory, plant.a, at, 1)
+        return await plant.round(at)
+
+    assert await round_at(T0, 5000) == set()
+    assert await round_at(T0 + timedelta(minutes=4), 200) == set()  # it went down: the 10 minutes start again
+    assert await round_at(T0 + timedelta(minutes=5), 5000) == set()
+    assert await round_at(T0 + timedelta(minutes=14), 6000) == set()
+    assert await round_at(T0 + timedelta(minutes=15), 7000) == INSTALLATION
+    assert plant.texts()[-1] == (
+        "📦 Буфер коллектора «col-a1» (acme · acme/a1): 7000 сообщений дольше 10 мин — данные копятся и не уходят "
+        "на сервер"
+    )
+    assert await round_at(T0 + timedelta(minutes=16), 8000) == set()  # no repeat
+    assert await round_at(T0 + timedelta(minutes=17), 0) == INSTALLATION
+    assert plant.texts()[-1] == "✅ Восстановлено: буфер коллектора «col-a1» (acme · acme/a1) разгружен: 0 сообщений"
+
+
+async def test_a_worker_that_does_not_keep_up_goes_to_the_service_and_the_superadmin(
+    plant: Plant, session_factory: Factory
+) -> None:
+    await superadmin_with_chat(plant, session_factory)
+
+    async def tick(at: datetime, seconds: float) -> None:
+        async with session_factory() as session, session.begin():
+            await system.record_worker_tick(session, at, seconds, 2)
+
+    await tick(T0, 45)
+    assert await plant.round(T0) == set()
+    await tick(T0 + timedelta(minutes=5), 50)
+    assert await plant.round(T0 + timedelta(minutes=5)) == INSTALLATION
+    assert plant.texts()[-1] == "⏱ Воркер не успевает: такт 50 с дольше 5 мин\nЖурнал: make prod-logs s=worker"
+    assert await plant.round(T0 + timedelta(minutes=6)) == set()  # no repeat
+    await tick(T0 + timedelta(minutes=7), 0.4)
+    assert await plant.round(T0 + timedelta(minutes=7)) == INSTALLATION
+    assert plant.texts()[-1] == "✅ Восстановлено: воркер успевает (такт 0.4 с)"
+
+    # a machine waits in the queue of the timeline longer than 10 minutes: at once, no lasting needed
+    later = T0 + timedelta(minutes=30)
+    await sql(
+        session_factory,
+        "INSERT INTO timeline_dirty (machine_id, from_ts, marked_at) VALUES (:m, :t, :t)",
+        m=plant.a.machine_id, t=later - timedelta(minutes=12),
+    )  # fmt: skip
+    assert await plant.round(later) == INSTALLATION
+    assert "пересчёта таймлайна ждут 1 станк. уже 12 мин" in plant.texts()[-1]
+    assert await plant.round(later + timedelta(seconds=10)) == set()
+    # a re-mark keeps the age: the worker has to take the machine
+    async with session_factory() as session, session.begin():
+        await timeline_service.mark_dirty(session, {plant.a.machine_id: later})
+    assert await plant.round(later + timedelta(seconds=20)) == set()
+    worker = Worker(PLAIN, session_factory)  # takes the machine and records its own tick
+    await worker.tick(later + timedelta(seconds=30))
+    assert await plant.round(later + timedelta(seconds=40)) == INSTALLATION
+    assert plant.texts()[-1].startswith("✅ Восстановлено: воркер успевает")
+    async with session_factory() as session:
+        status = await system.worker_status(session)
+    assert status is not None and status["last_tick_at"] == later + timedelta(seconds=30) and status["machines"] == 2
+
+
+async def test_an_old_collector_goes_to_the_service_and_the_superadmin(plant: Plant, session_factory: Factory) -> None:
+    await superadmin_with_chat(plant, session_factory)
+    await heartbeat(session_factory, "col-a1", T0, version="0.3.9")
+    await heartbeat(session_factory, "col-b1", T0, version="0.4.0")
+    await delivered(session_factory, plant.a, T0, 1)
+    await delivered(session_factory, plant.b, T0, 1)
+    assert await plant.round(T0) == INSTALLATION
+    assert plant.texts()[-1] == (
+        "⬆️ Коллектор «col-a1» (acme · acme/a1): версия 0.3.9 ниже минимально поддерживаемой 0.4.0 — обновите коллектор"
+    )
+    assert await plant.round(T0 + timedelta(seconds=10)) == set()  # no repeat
+    await heartbeat(session_factory, "col-a1", T0 + timedelta(seconds=15), version="0.4.1")
+    assert await plant.round(T0 + timedelta(seconds=20)) == INSTALLATION
+    assert plant.texts()[-1] == "✅ Восстановлено: коллектор «col-a1» обновлён до версии 0.4.1"
+
+
+def test_versions_are_compared_as_numbers() -> None:
+    assert system.outdated("0.3.9", "0.4.0") and system.outdated("0.4", "0.4.1") and system.outdated("v0.9.9", "0.10")
+    assert not system.outdated("0.10.0", "0.9.0") and not system.outdated("0.4.0-rc1", "0.4.0")
+    assert not system.outdated("dev", "0.4.0") and not system.outdated("0.1.0", "")  # unknown or not checked
+
+
+async def test_the_state_of_the_system_is_for_the_service_and_the_superadmin(
+    plant: Plant, session_factory: Factory
+) -> None:
+    now = datetime.now(UTC)
+    await heartbeat(session_factory, "col-a1", now, version="0.3.0", buffer=12)
+    await delivered(session_factory, plant.a, now, 2)
+    async with session_factory() as session, session.begin():
+        await system.record_worker_tick(session, now, 0.25, 2)
+    superadmin = await superadmin_with_chat(plant, session_factory)
+    for key in ("service", "superadmin"):
+        token = superadmin if key == "superadmin" else await login(session_factory, key)
+        async with client(token) as http:
+            assert (await http.get("/auth/me")).json()["menu"]["system"] is True
+            state = (await http.get("/system/state")).json()
+        collectors = {c["id"]: c for c in state["collectors"]}
+        assert set(collectors) == {"col-a1", "col-b1"}  # every customer
+        a = collectors["col-a1"]
+        assert (a["version"], a["outdated"], a["online"], a["buffer_size"], a["machines"]) == (
+            "0.3.0",
+            True,
+            True,
+            12,
+            1,
+        )
+        assert 1.9 <= a["lag_s"] <= 2.1 and a["late"] is False
+        assert collectors["col-b1"]["online"] is False
+        assert state["worker"]["tick_s"] == 0.25 and state["worker"]["queue_machines"] == 0
+        assert state["backups"]["backup"] is None and state["thresholds"]["collector_min_version"] == "0.4.0"
+    for key in ("admin_a", "engineer_a", "master_a", "operator_a", "admin_b"):
+        async with client(await login(session_factory, key)) as http:
+            assert (await http.get("/auth/me")).json()["menu"]["system"] is False, key
+            assert (await http.get("/system/state")).status_code == 403, key

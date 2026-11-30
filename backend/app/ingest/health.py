@@ -58,3 +58,32 @@ async def find_seq_gaps(
         {**m, "after_ts": m["after_ts"].isoformat(), "before_ts": m["before_ts"].isoformat()}
         for m in (dict(r._mapping) for r in rows)
     ]
+
+
+# Telemetry younger than this is looked at for the delivery of each collector: data whose time is older
+# than that has not arrived "fresh" whenever it arrives.
+DELIVERY_HORIZON = timedelta(minutes=15)
+# The delay of delivery is the smallest one among the messages received this recently: one message that
+# arrived in time means the path works (a buffer that is being sent after a break is not a delay).
+DELIVERY_WINDOW = timedelta(minutes=2)
+
+
+async def collector_delivery(session: AsyncSession, now: datetime) -> dict[str, dict[str, Any]]:
+    """For each collector with telemetry of the last ``DELIVERY_HORIZON``: ``last_received_at`` and
+    ``lag_s`` - the smallest received_at - ts among messages received within ``DELIVERY_WINDOW``
+    (None when nothing arrived in it). A collector without fresh telemetry is absent."""
+    rows = await session.execute(
+        text(
+            "SELECT collector_id, max(received_at) AS last_received_at, "
+            "min(extract(epoch FROM received_at - ts)) FILTER (WHERE received_at >= :window) AS lag_s "
+            "FROM telemetry WHERE ts >= :since GROUP BY collector_id"
+        ),
+        {"since": now - DELIVERY_HORIZON, "window": now - DELIVERY_WINDOW},
+    )
+    return {
+        r.collector_id: {
+            "last_received_at": r.last_received_at,
+            "lag_s": None if r.lag_s is None else max(0.0, float(r.lag_s)),
+        }
+        for r in rows
+    }

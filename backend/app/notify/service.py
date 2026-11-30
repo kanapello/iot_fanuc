@@ -17,7 +17,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.admin import backups, identity, journal
+from app.admin import backups, identity, journal, system
 from app.admin import service as admin
 from app.core.access import MACHINE_VIEW, Scope
 from app.core.config import Settings
@@ -96,6 +96,9 @@ class Notifier:
         self._repeat = timedelta(minutes=settings.notify_repeat_minutes)
         self._checked_at: datetime | None = None
         self._maintenance_at: datetime | None = None
+        # since when a raw condition of the system holds (only those that must last N minutes); in memory: a
+        # restart of the worker only postpones such a message by N minutes
+        self._raw_since: dict[str, datetime] = {}
 
     async def aclose(self) -> None:
         await self._api.aclose()
@@ -120,6 +123,7 @@ class Notifier:
             ("collectors", lambda s: self._collectors(s, recipients, now)),
             ("repairs", lambda s: self._repairs(s, {m["id"]: m for m in machines}, recipients, now)),
             ("backups", lambda s: self._backups(s, recipients, now)),
+            ("system", lambda s: self._system(s, recipients, now)),
         ]
         if check_maintenance:
             self._maintenance_at = now
@@ -295,6 +299,52 @@ class Notifier:
                 session, "backup", "backup:stale", stale, now, who,
                 partial(events.backup_stale, good, hours, now), partial(events.backup_restored, "stale"),
             )  # fmt: skip
+
+    def _lasting(self, key: str, holds: bool, now: datetime, minutes: float) -> bool:
+        """The raw condition has held for at least ``minutes`` (watched by this notifier)."""
+        if not holds:
+            self._raw_since.pop(key, None)
+            return False
+        return now - self._raw_since.setdefault(key, now) >= timedelta(minutes=minutes)
+
+    async def _system(self, session: AsyncSession, recipients: Recipients, now: datetime) -> None:
+        """The installation itself (ADR 0015): to the service and the superadmin."""
+        settings = self._settings
+        state = await system.snapshot(session, settings, now)
+        for c in state["collectors"]:
+            if c["last_heartbeat"] is None or now - c["last_heartbeat"] > COLLECTOR_GONE:
+                continue  # never reported or decommissioned
+            subject = f"collector:{c['id']}"
+            if c["online"]:  # off line: "collector_offline" speaks; these stay as they were until it is back
+                late = self._lasting(f"ingest_lag:{c['id']}", c["late"], now, settings.monitor_ingest_minutes)
+                await self._watch(
+                    session, "ingest_lag", subject, late, now,
+                    partial(recipients.for_installation, "ingest_lag"),
+                    partial(events.ingest_lag, c, c["lag_s"], settings.monitor_ingest_minutes),
+                    partial(events.ingest_lag_restored, c),
+                )  # fmt: skip
+                high = self._lasting(f"buffer:{c['id']}", c["buffer_high"], now, settings.monitor_buffer_minutes)
+                await self._watch(
+                    session, "collector_buffer", subject, high, now,
+                    partial(recipients.for_installation, "collector_buffer"),
+                    partial(events.collector_buffer, c, settings.monitor_buffer_minutes),
+                    partial(events.collector_buffer_restored, c),
+                )  # fmt: skip
+            await self._watch(
+                session, "collector_version", subject, c["outdated"], now,
+                partial(recipients.for_installation, "collector_version"),
+                partial(events.collector_version, c, settings.collector_min_version),
+                partial(events.collector_version_restored, c),
+            )  # fmt: skip
+        worker = state["worker"]
+        slow = self._lasting("worker", worker["slow"], now, settings.monitor_worker_minutes)
+        worker = {**worker, "slow": slow}
+        await self._watch(
+            session, "worker_lag", "worker", slow or worker["queue_late"], now,
+            partial(recipients.for_installation, "worker_lag"),
+            partial(events.worker_lag, worker, settings.monitor_worker_minutes),
+            partial(events.worker_restored, worker),
+        )  # fmt: skip
 
     # ---------------------------------------------------------------- sending
 
