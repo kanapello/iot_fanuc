@@ -31,7 +31,7 @@
 - Edge: Python 3.12, ctypes, paho-mqtt, SQLite, pydantic; образ Docker (Linux). Сборка `.exe` для Windows (PyInstaller) пока не сделана.
 - Frontend: React 18 + TypeScript + Vite, pnpm, TanStack Query, react-router-dom, Tailwind, ECharts. API-клиент пока написан вручную (`frontend/src/api/client.ts`): генерация из OpenAPI — когда у маршрутов появятся модели ответов.
 - БД: PostgreSQL 16 + TimescaleDB. Кэш/live: Redis 7. Брокер: Mosquitto 2.
-- Качество: `ruff` (lint+format), `mypy --strict` для `backend/app` и `edge/collector`, `pytest`, `testcontainers` для интеграционных тестов; фронтенд — проверка типов `tsc`, сборка, Biome (lint + format) и e2e-тесты Playwright (`frontend/e2e`, `make e2e`). Модульных тестов фронтенда и pre-commit пока нет — не ссылаться на них, пока не добавлены.
+- Качество: `ruff` (lint+format), `mypy --strict` для `backend/app` и `edge/collector`, `pytest`, `testcontainers` для интеграционных тестов; фронтенд — проверка типов `tsc`, сборка, Biome (lint + format), модульные тесты vitest (`src/**/*.test.ts`, пока — `shared/format.ts`) и e2e-тесты Playwright (`frontend/e2e`, `make e2e`). Pre-commit пока нет — не ссылаться на него.
 - CI — GitHub Actions (`.github/workflows/ci.yml`): backend (ruff, mypy, pytest), edge (ruff, mypy, pytest), frontend (Biome, сборка), e2e (Playwright против стека dev с короткой историей), deploy (compose-файлы, Caddyfile, shellcheck), сборка Docker-образов. Pull request сливается в `main` только с зелёными проверками.
 
 ## Команды (Makefile — поддерживать)
@@ -44,7 +44,7 @@ make logs s=api    # логи сервиса
 make ps
 make migrate       # alembic upgrade head
 make psql
-make test          # все тесты backend + edge + frontend (frontend — проверка типов)
+make test          # все тесты backend + edge + frontend (frontend — проверка типов и vitest)
 make lint          # ruff, mypy, tsc, Biome
 make e2e           # тесты интерфейса (Playwright) на свежем стеке dev с 2 ч истории; keep=1 — не останавливать
 make format        # ruff format + ruff check --fix
@@ -83,6 +83,7 @@ make prod-drop-demo                          # удалить «Демо-пре�
 
 - Экран оператора — для планшета в цеху: крупные элементы (кнопки ≥ 64 px), высокий контраст, работа в перчатках, без мелкого текста, без hover-зависимого UI. Ввод причины простоя — максимум 2 касания.
 - Цеховой дашборд — для ТВ 1080p/4K, читаемость с 5 м, без взаимодействия, автообновление по WebSocket, автоматическое переподключение.
+- Числа, проценты, длительности и счётные слова — только через `frontend/src/shared/format.ts` (нормы русского языка: «56,5 %», «−7,8 п. п.», «12 345», «1 ч 12 мин», «3 станка»); `toFixed` и ручной «%» в выводе не использовать.
 - Единые цвета состояний: RUN #22c55e, IDLE #eab308, STOP #ef4444, ALARM #a855f7, SETUP #3b82f6, OFFLINE #6b7280.
 
 ## Структура
