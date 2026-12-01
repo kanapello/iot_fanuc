@@ -196,6 +196,7 @@ export const t = {
     allReasons: "Все причины",
     parts: "Детали смены",
     reasonSet: "Причина",
+    reasonFailed: "Причина не сохранена. Проверьте связь и выберите причину ещё раз.",
     changeReason: "Изменить причину",
     setReason: "Указать причину",
     scrap: "Брак",
