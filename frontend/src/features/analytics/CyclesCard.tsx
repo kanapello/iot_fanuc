@@ -1,10 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import type { EChartsOption } from "echarts";
+import { BarChart } from "echarts/charts";
 import { useMemo, useState } from "react";
 import { api, type CycleStats, type CycleSummary, query } from "../../api/client";
-import { Chart } from "../../shared/Chart";
+import { Chart, registerCharts } from "../../shared/Chart";
 import { duration, number, percent } from "../../shared/format";
 import { t } from "../../shared/i18n";
+import { QueryState, Skeleton } from "../../shared/QueryState";
+
+// charts this page draws besides lines (shared/Chart.tsx)
+registerCharts([BarChart]);
 
 const PERIOD_DAYS: Record<string, number> = { day: 1, week: 7, month: 30 };
 /** Cycle times keep their seconds below an hour: "4 мин 35 с". */
@@ -97,7 +102,7 @@ export function CyclesCard({ siteId, areaId }: { siteId: number | null; areaId: 
   const [open, setOpen] = useState<string | null>(null);
   const from = useMemo(() => new Date(Date.now() - PERIOD_DAYS[period] * 86_400_000).toISOString(), [period]);
   const params = query({ from, site_id: siteId, area_id: areaId });
-  const { data: rows, isLoading } = useQuery({
+  const cycles = useQuery({
     queryKey: ["cycles", params],
     queryFn: () => api<CycleStats[]>(`/cycles/stats${params}`),
     enabled: siteId !== null,
@@ -116,34 +121,45 @@ export function CyclesCard({ siteId, areaId }: { siteId: number | null; areaId: 
         ))}
       </div>
       <p className="text-xs text-slate-400">{t.cycles.hint}</p>
-      {isLoading && <p className="text-slate-400">{t.common.loading}</p>}
-      {rows?.length === 0 && <p className="text-slate-400">{t.common.noData}</p>}
-      {Boolean(rows?.length) && (
-        <table className="w-full text-sm">
-          <thead className="text-left text-slate-400">
-            <tr>
-              <th className="px-2 py-1 font-medium">{t.analytics.machine}</th>
-              <th className="px-2 py-1 font-medium">{t.cycles.program}</th>
-              <th className="px-2 py-1 text-right font-medium">{t.cycles.count}</th>
-              <th className="px-2 py-1 text-right font-medium">{t.cycles.machining}</th>
-              <th className="px-2 py-1 text-right font-medium">{t.cycles.load}</th>
-              <th className="px-2 py-1 text-right font-medium">{t.cycles.cycle}</th>
-              <th className="px-2 py-1 text-right font-medium">{t.cycles.interruptions}</th>
-              <th className="px-2 py-1 text-right font-medium">{t.cycles.pauses}</th>
-              <th className="px-2 py-1 text-right font-medium">{t.cycles.normPerPart}</th>
-              <th className="px-2 py-1 text-right font-medium">{t.cycles.vsNorm}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {(rows ?? []).map((row) => {
-              const key = rowKey(row);
-              return (
-                <CycleRow key={key} row={row} open={open === key} onToggle={() => setOpen(open === key ? null : key)} />
-              );
-            })}
-          </tbody>
-        </table>
-      )}
+      <QueryState
+        query={cycles}
+        skeleton={<Skeleton rows={4} />}
+        intervalMs={60_000}
+        isEmpty={(rows) => rows.length === 0}
+        empty={{ title: t.load.empty, hint: t.cycles.emptyHint }}
+      >
+        {(rows) => (
+          <table className="w-full text-sm">
+            <thead className="text-left text-slate-400">
+              <tr>
+                <th className="px-2 py-1 font-medium">{t.analytics.machine}</th>
+                <th className="px-2 py-1 font-medium">{t.cycles.program}</th>
+                <th className="px-2 py-1 text-right font-medium">{t.cycles.count}</th>
+                <th className="px-2 py-1 text-right font-medium">{t.cycles.machining}</th>
+                <th className="px-2 py-1 text-right font-medium">{t.cycles.load}</th>
+                <th className="px-2 py-1 text-right font-medium">{t.cycles.cycle}</th>
+                <th className="px-2 py-1 text-right font-medium">{t.cycles.interruptions}</th>
+                <th className="px-2 py-1 text-right font-medium">{t.cycles.pauses}</th>
+                <th className="px-2 py-1 text-right font-medium">{t.cycles.normPerPart}</th>
+                <th className="px-2 py-1 text-right font-medium">{t.cycles.vsNorm}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => {
+                const key = rowKey(row);
+                return (
+                  <CycleRow
+                    key={key}
+                    row={row}
+                    open={open === key}
+                    onToggle={() => setOpen(open === key ? null : key)}
+                  />
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </QueryState>
     </section>
   );
 }

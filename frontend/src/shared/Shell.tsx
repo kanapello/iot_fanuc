@@ -1,8 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
+import { createContext, type ReactNode, Suspense, useContext, useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { setToken } from "../api/client";
 import { t } from "./i18n";
+import { PageSkeleton } from "./QueryState";
 import { NodePicker, NodeSelect, roleLabel, useMe, useNodeSelection } from "./session";
 
 type Selection = ReturnType<typeof useNodeSelection>;
@@ -220,7 +221,10 @@ export function Shell({ children }: { children?: ReactNode }) {
               <span className="text-sm font-medium text-slate-300">{selection.site?.name}</span>
             )}
           </header>
-          <main className="min-w-0 flex-1 p-3 md:p-4">{children ?? <Outlet />}</main>
+          {/* the code of a page loads inside the frame: the menu stays */}
+          <main className="min-w-0 flex-1 p-3 md:p-4">
+            <Suspense fallback={<PageSkeleton />}>{children ?? <Outlet />}</Suspense>
+          </main>
         </div>
       </div>
     </NodeContext.Provider>

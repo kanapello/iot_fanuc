@@ -1,24 +1,30 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { EChartsOption } from "echarts";
+import { LegendComponent, MarkLineComponent } from "echarts/components";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { type AlarmContext, type AlarmEpisode, type AlarmFrequency, api, query } from "../../api/client";
-import { Chart } from "../../shared/Chart";
+import { Chart, registerCharts } from "../../shared/Chart";
 import { duration, number, percentValue } from "../../shared/format";
 import { t } from "../../shared/i18n";
+import { QueryState, Skeleton, SkeletonBlock } from "../../shared/QueryState";
 import { NodePicker, useMe, useNodeSelection } from "../../shared/session";
 import { STATE_COLORS } from "../../shared/states";
 import { button, formatMoment, machinePlace, primary } from "../repairs/common";
+
+// charts this page draws besides lines (shared/Chart.tsx)
+registerCharts([LegendComponent, MarkLineComponent]);
 
 const PERIOD_DAYS: Record<string, number> = { day: 1, week: 7, month: 30 };
 const episodeKey = (e: AlarmEpisode) => `${e.machine_id}|${e.start_ts}|${e.code}`;
 
 /** Telemetry of the 10 minutes before an alarm: spindle load, speed and feed, with the alarm moment marked. */
 function AlarmContextView({ episode }: { episode: AlarmEpisode }) {
-  const { data, isLoading } = useQuery({
+  const context = useQuery({
     queryKey: ["alarm-context", episode.machine_id, episode.start_ts],
     queryFn: () => api<AlarmContext>(`/machines/${episode.machine_id}/alarm-context${query({ ts: episode.start_ts })}`),
   });
+  const data = context.data;
   const option = useMemo<EChartsOption | null>(() => {
     if (!data?.telemetry.length) return null;
     const series = (
@@ -60,8 +66,27 @@ function AlarmContextView({ episode }: { episode: AlarmEpisode }) {
     };
   }, [data, episode.start_ts]);
 
-  if (isLoading) return <p className="text-sm text-slate-400">{t.common.loading}</p>;
-  if (!data || !option) return <p className="text-sm text-slate-400">{t.alarms.noTelemetry}</p>;
+  return (
+    <QueryState
+      query={context}
+      skeleton={<SkeletonBlock className="h-[260px]" />}
+      isEmpty={() => !option}
+      empty={{ title: t.alarms.noTelemetry, hint: t.alarms.noTelemetryHint }}
+    >
+      {(found) => <AlarmContextChart episode={episode} data={found} option={option as EChartsOption} />}
+    </QueryState>
+  );
+}
+
+function AlarmContextChart({
+  episode,
+  data,
+  option,
+}: {
+  episode: AlarmEpisode;
+  data: AlarmContext;
+  option: EChartsOption;
+}) {
   const first = data.telemetry[0];
   const others = data.events.filter(
     (e) => !(e.type === "alarm_raised" && e.ts === episode.start_ts && e.code === episode.code),
@@ -167,7 +192,7 @@ export function AlarmsPage() {
     setOpen(episodeKey(hit));
     opened.current = true;
   }, [episodes.data, at]);
-  if (!me) return <p className="text-slate-400">{t.common.loading}</p>;
+  if (!me) return <Skeleton rows={4} />;
   if (!me.menu.alarms) return <p className="text-slate-400">{t.common.noAccess}</p>;
 
   const openRequest = async (e: AlarmEpisode) => {
@@ -208,40 +233,48 @@ export function AlarmsPage() {
         )}
       </div>
       {error && <p className="rounded bg-red-900/60 px-3 py-2 text-sm text-red-200">{error}</p>}
-      <FrequencyTable rows={frequency.data ?? []} />
+      <QueryState query={frequency} skeleton={<SkeletonBlock className="h-40 rounded-xl" />} intervalMs={60_000}>
+        {(rows) => <FrequencyTable rows={rows} />}
+      </QueryState>
       <section className="rounded-xl bg-slate-900 p-4">
         <h2 className="mb-2 text-lg font-semibold">{t.alarms.episodes}</h2>
-        {episodes.isLoading && <p className="text-slate-400">{t.common.loading}</p>}
-        {episodes.data?.length === 0 && <p className="text-slate-400">{t.alarms.none}</p>}
-        {Boolean(episodes.data?.length) && (
-          <table className="w-full text-sm">
-            <thead className="text-left text-slate-400">
-              <tr>
-                <th className="px-2 py-1">{t.alarms.start}</th>
-                <th className="px-2 py-1">{t.alarms.machine}</th>
-                <th className="px-2 py-1">{t.alarms.code}</th>
-                <th className="px-2 py-1">{t.alarms.message}</th>
-                <th className="px-2 py-1 text-right">{t.alarms.duration}</th>
-                <th className="px-2 py-1" />
-              </tr>
-            </thead>
-            <tbody>
-              {(episodes.data ?? []).map((e) => {
-                const key = episodeKey(e);
-                return (
-                  <AlarmRow
-                    key={key}
-                    episode={e}
-                    expanded={open === key}
-                    canRequest={me.menu.repairs}
-                    onToggle={() => setOpen(open === key ? null : key)}
-                    onRequest={() => openRequest(e)}
-                  />
-                );
-              })}
-            </tbody>
-          </table>
-        )}
+        <QueryState
+          query={episodes}
+          skeleton={<Skeleton rows={5} />}
+          intervalMs={30_000}
+          isEmpty={(rows) => rows.length === 0}
+          empty={{ title: t.alarms.none }}
+        >
+          {(rows) => (
+            <table className="w-full text-sm">
+              <thead className="text-left text-slate-400">
+                <tr>
+                  <th className="px-2 py-1">{t.alarms.start}</th>
+                  <th className="px-2 py-1">{t.alarms.machine}</th>
+                  <th className="px-2 py-1">{t.alarms.code}</th>
+                  <th className="px-2 py-1">{t.alarms.message}</th>
+                  <th className="px-2 py-1 text-right">{t.alarms.duration}</th>
+                  <th className="px-2 py-1" />
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((e) => {
+                  const key = episodeKey(e);
+                  return (
+                    <AlarmRow
+                      key={key}
+                      episode={e}
+                      expanded={open === key}
+                      canRequest={me.menu.repairs}
+                      onToggle={() => setOpen(open === key ? null : key)}
+                      onRequest={() => openRequest(e)}
+                    />
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </QueryState>
       </section>
     </div>
   );

@@ -12,6 +12,7 @@ import {
 } from "../../api/client";
 import { duration, number, percent } from "../../shared/format";
 import { t } from "../../shared/i18n";
+import { QueryState, SkeletonBlock } from "../../shared/QueryState";
 import { Icon } from "../../shared/Shell";
 import { STATE_COLORS, stateLabel, stateStyle } from "../../shared/states";
 import { ChangePp } from "./ChangePp";
@@ -166,19 +167,29 @@ export function MachinePanel({
         </div>
 
         <h3 className="mt-5 text-sm font-semibold text-slate-300">{t.overview.panel.timeline}</h3>
-        <div className="relative mt-2 h-8 overflow-hidden rounded bg-slate-800">
-          {(timeline.data?.intervals ?? []).map((i, n) => {
-            const left = ((Date.parse(i.start_ts) - Date.parse(from)) / span) * 100;
-            const width = ((Date.parse(i.end_ts) - Date.parse(i.start_ts)) / span) * 100;
-            return (
-              <div
-                key={`${i.start_ts}:${n}`}
-                className="absolute inset-y-0"
-                title={`${stateLabel(i.state)} · ${duration((Date.parse(i.end_ts) - Date.parse(i.start_ts)) / 1000)}`}
-                style={{ left: `${left}%`, width: `${Math.max(width, 0.15)}%`, backgroundColor: STATE_COLORS[i.state] }}
-              />
-            );
-          })}
+        <div className="mt-2">
+          <QueryState query={timeline} skeleton={<SkeletonBlock className="h-8" />}>
+            {(data) => (
+              <div className="relative h-8 overflow-hidden rounded bg-slate-800">
+                {data.intervals.map((i, n) => {
+                  const left = ((Date.parse(i.start_ts) - Date.parse(from)) / span) * 100;
+                  const width = ((Date.parse(i.end_ts) - Date.parse(i.start_ts)) / span) * 100;
+                  return (
+                    <div
+                      key={`${i.start_ts}:${n}`}
+                      className="absolute inset-y-0"
+                      title={`${stateLabel(i.state)} · ${duration((Date.parse(i.end_ts) - Date.parse(i.start_ts)) / 1000)}`}
+                      style={{
+                        left: `${left}%`,
+                        width: `${Math.max(width, 0.15)}%`,
+                        backgroundColor: STATE_COLORS[i.state],
+                      }}
+                    />
+                  );
+                })}
+              </div>
+            )}
+          </QueryState>
         </div>
         <div className="mt-1 flex justify-between text-xs text-slate-500">
           {edgeLabels(overview.period).map((label, i) => (
@@ -187,18 +198,30 @@ export function MachinePanel({
         </div>
 
         <h3 className="mt-5 text-sm font-semibold text-slate-300">{t.overview.panel.reasons}</h3>
-        {pareto.data && !reasons.length && <p className="mt-1 text-sm text-slate-400">{t.overview.panel.noReasons}</p>}
-        <ul className="mt-2 space-y-1.5 text-sm">
-          {reasons.map((r) => (
-            <li key={r.reason_id} className="flex items-center justify-between gap-2">
-              <span className="flex items-center gap-2">
-                <span className="inline-block h-3 w-3 rounded-sm" style={{ backgroundColor: r.color ?? "#64748b" }} />
-                {r.name}
-              </span>
-              <span className="tabular text-slate-300">{duration(r.duration_s)}</span>
-            </li>
-          ))}
-        </ul>
+        <div className="mt-2">
+          <QueryState
+            query={pareto}
+            isEmpty={() => !reasons.length}
+            empty={{ title: t.overview.panel.noReasons, hint: t.overview.panel.noReasonsHint }}
+          >
+            {() => (
+              <ul className="space-y-1.5 text-sm">
+                {reasons.map((r) => (
+                  <li key={r.reason_id} className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-2">
+                      <span
+                        className="inline-block h-3 w-3 rounded-sm"
+                        style={{ backgroundColor: r.color ?? "#64748b" }}
+                      />
+                      {r.name}
+                    </span>
+                    <span className="tabular text-slate-300">{duration(r.duration_s)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </QueryState>
+        </div>
 
         <div className="mt-auto pt-6">
           {open && (

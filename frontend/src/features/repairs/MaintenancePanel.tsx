@@ -3,6 +3,7 @@ import { useState } from "react";
 import { api, type Machine, type MaintenancePlan, type MaintenanceRecord, type Me } from "../../api/client";
 import { number } from "../../shared/format";
 import { t } from "../../shared/i18n";
+import { QueryState, Skeleton } from "../../shared/QueryState";
 import { button, formatDay, formatMoment, input, machinePlace, PlanStatusChip, primary } from "./common";
 
 const hours = (value: number) => number(value, 1);
@@ -92,12 +93,18 @@ function NewPlanForm({ onClose }: { onClose: () => void }) {
 
 function Records({ plan, manage }: { plan: MaintenancePlan; manage: boolean }) {
   const client = useQueryClient();
-  const { data: records } = useQuery({
+  const history = useQuery({
     queryKey: ["maintenance-records", plan.id],
     queryFn: () => api<MaintenanceRecord[]>(`/maintenance-plans/${plan.id}/records`),
   });
   const [error, setError] = useState("");
-  if (!records) return <p className="text-sm text-slate-400">{t.common.loading}</p>;
+  const records = history.data;
+  if (!records)
+    return (
+      <QueryState query={history} skeleton={<Skeleton rows={2} />}>
+        {() => null}
+      </QueryState>
+    );
   return (
     <div className="space-y-1 text-sm">
       {records.length === 0 && <p className="text-slate-400">{t.maintenance.noRecords}</p>}
@@ -137,7 +144,7 @@ function Records({ plan, manage }: { plan: MaintenancePlan; manage: boolean }) {
 export function MaintenancePanel({ me }: { me: Me }) {
   const client = useQueryClient();
   const manage = me.menu.repairs_manage;
-  const { data: plans, isLoading } = useSchedule();
+  const schedule = useSchedule();
   const [history, setHistory] = useState<number | null>(null);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState("");
@@ -163,37 +170,43 @@ export function MaintenancePanel({ me }: { me: Me }) {
       <p className="text-xs text-slate-400">{t.maintenance.hint}</p>
       {creating && <NewPlanForm onClose={() => setCreating(false)} />}
       {error && <p className="text-sm text-red-300">{error}</p>}
-      {isLoading && <p className="text-slate-400">{t.common.loading}</p>}
-      {plans?.length === 0 && <p className="text-slate-400">{t.maintenance.none}</p>}
-      {Boolean(plans?.length) && (
-        <table className="w-full text-sm">
-          <thead className="text-left text-slate-400">
-            <tr>
-              <th className="px-2 py-1">{t.repairs.machine}</th>
-              <th className="px-2 py-1">{t.maintenance.plan}</th>
-              <th className="px-2 py-1 text-right">{t.maintenance.interval}</th>
-              <th className="px-2 py-1 text-right">{t.maintenance.runHours}</th>
-              <th className="px-2 py-1 text-right">{t.maintenance.remaining}</th>
-              <th className="px-2 py-1">{t.maintenance.forecast}</th>
-              <th className="px-2 py-1">{t.maintenance.lastDone}</th>
-              <th className="px-2 py-1" />
-              <th className="px-2 py-1" />
-            </tr>
-          </thead>
-          <tbody>
-            {(plans ?? []).map((p) => (
-              <PlanRows
-                key={p.id}
-                plan={p}
-                manage={manage}
-                open={history === p.id}
-                onHistory={() => setHistory(history === p.id ? null : p.id)}
-                run={run}
-              />
-            ))}
-          </tbody>
-        </table>
-      )}
+      <QueryState
+        query={schedule}
+        skeleton={<Skeleton rows={4} />}
+        intervalMs={60_000}
+        isEmpty={(rows) => rows.length === 0}
+        empty={{ title: t.maintenance.none, hint: manage ? t.maintenance.noneHintManage : t.maintenance.noneHint }}
+      >
+        {(plans) => (
+          <table className="w-full text-sm">
+            <thead className="text-left text-slate-400">
+              <tr>
+                <th className="px-2 py-1">{t.repairs.machine}</th>
+                <th className="px-2 py-1">{t.maintenance.plan}</th>
+                <th className="px-2 py-1 text-right">{t.maintenance.interval}</th>
+                <th className="px-2 py-1 text-right">{t.maintenance.runHours}</th>
+                <th className="px-2 py-1 text-right">{t.maintenance.remaining}</th>
+                <th className="px-2 py-1">{t.maintenance.forecast}</th>
+                <th className="px-2 py-1">{t.maintenance.lastDone}</th>
+                <th className="px-2 py-1" />
+                <th className="px-2 py-1" />
+              </tr>
+            </thead>
+            <tbody>
+              {plans.map((p) => (
+                <PlanRows
+                  key={p.id}
+                  plan={p}
+                  manage={manage}
+                  open={history === p.id}
+                  onHistory={() => setHistory(history === p.id ? null : p.id)}
+                  run={run}
+                />
+              ))}
+            </tbody>
+          </table>
+        )}
+      </QueryState>
     </section>
   );
 }

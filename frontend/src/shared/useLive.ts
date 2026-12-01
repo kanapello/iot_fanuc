@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { getToken, type Live, loginUrl } from "../api/client";
 
 /** Live machine states over WebSocket with automatic reconnect. */
-export function useLive(): { machines: Record<number, Live>; connected: boolean } {
+export function useLive(): { machines: Record<number, Live>; connected: boolean; updatedAt: number } {
   const [machines, setMachines] = useState<Record<number, Live>>({});
   const [connected, setConnected] = useState(false);
+  const [updatedAt, setUpdatedAt] = useState(0); // the last message: how old the live data is
   const closed = useRef(false);
 
   useEffect(() => {
@@ -20,6 +21,7 @@ export function useLive(): { machines: Record<number, Live>; connected: boolean 
       socket.onopen = () => setConnected(true);
       socket.onmessage = (event) => {
         const message = JSON.parse(event.data);
+        setUpdatedAt(Date.now());
         if (message.type === "snapshot") {
           setMachines(Object.fromEntries((message.machines as Live[]).map((m) => [m.machine_id, m])));
         } else if (message.type === "update") {
@@ -45,7 +47,7 @@ export function useLive(): { machines: Record<number, Live>; connected: boolean 
     };
   }, []);
 
-  return { machines, connected };
+  return { machines, connected, updatedAt };
 }
 
 /** Re-render every second (timers of state duration). */
@@ -56,4 +58,21 @@ export function useNow(intervalMs = 1000): number {
     return () => window.clearInterval(id);
   }, [intervalMs]);
   return now;
+}
+
+/**
+ * Live data lost for longer than ``afterMs``: a page load or a short reconnect is not news, a longer break is
+ * said once at the top of the page (the overview, the TV).
+ */
+export function useLiveLost(connected: boolean, afterMs = 3000): boolean {
+  const [lost, setLost] = useState(false);
+  useEffect(() => {
+    if (connected) {
+      setLost(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setLost(true), afterMs);
+    return () => window.clearTimeout(timer);
+  }, [connected, afterMs]);
+  return lost;
 }
