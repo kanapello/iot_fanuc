@@ -296,6 +296,7 @@ async def overview(
     pareto = await downtime_pareto(session, ids, period.start, end_now, now) if started else []
     reasons = [r for r in pareto if r["reason_id"] is not None]
     unexplained = {r["state"]: r["duration_s"] for r in pareto if r["reason_id"] is None}
+    unexplained_count = {r["state"]: r["count"] for r in pareto if r["reason_id"] is None}
     downtime = {
         "reasons": [
             {
@@ -313,6 +314,8 @@ async def overview(
         "unexplained": {
             "total_s": sum(unexplained.values()),
             "by_state": {state: unexplained.get(state, 0.0) for state in (*DOWNTIME_STATES, OFFLINE)},
+            # intervals of each state with no reason at all (the pareto's own count): "N stops without a reason"
+            "count_by_state": {state: unexplained_count.get(state, 0) for state in (*DOWNTIME_STATES, OFFLINE)},
         },
     }
 

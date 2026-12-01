@@ -10,6 +10,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.admin import journal
 from app.admin import service as admin
 from app.oee import service as oee
 from app.reports import overview as report
@@ -264,3 +265,22 @@ async def test_state_seconds_reads_only_what_covers_the_span(session_factory: Fa
         (NOW - (t0 + 46 * h + timedelta(minutes=5))).total_seconds()
     )
     assert (4, other["id"]) not in found  # after the end of its history: nothing, not an error
+
+
+async def test_stops_without_a_reason_are_counted_by_state(
+    site: tuple[Seed, list[dict[str, Any]]], session_factory: Factory
+) -> None:
+    """The overview tells how many stops nobody gave a reason (each machine's night so far), not only the time."""
+    seed, machines = site
+    unexplained = (await run(session_factory, site, "today"))["downtime"]["unexplained"]
+    assert set(unexplained["count_by_state"]) == set(unexplained["by_state"])
+    assert unexplained["count_by_state"]["STOP"] == 3
+    assert unexplained["by_state"]["STOP"] > 0
+
+    async with session_factory() as session, session.begin():  # the night of m2 gets a reason
+        start = MIDNIGHT - timedelta(hours=6)
+        await journal.add_annotation(
+            session, machines[1]["id"], start, start + timedelta(hours=12), seed.unplanned_reason_id, None, None
+        )
+    unexplained = (await run(session_factory, site, "today"))["downtime"]["unexplained"]
+    assert unexplained["count_by_state"]["STOP"] == 2
