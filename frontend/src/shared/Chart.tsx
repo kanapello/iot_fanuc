@@ -43,14 +43,35 @@ export function russianNumbers(option: EChartsOption): EChartsOption {
   };
 }
 
-/** Minimal ECharts wrapper: re-applies the option and follows container size. */
-export function Chart({ option, height = 320 }: { option: EChartsOption; height?: number }) {
+/** A click on an item of a chart: its value and where it was, in pixels of the chart. */
+export interface ChartClick {
+  value: unknown;
+  x: number;
+  y: number;
+}
+
+/** Minimal ECharts wrapper: re-applies the option and follows container size; ``onClick`` — a click on an item. */
+export function Chart({
+  option,
+  height = 320,
+  onClick,
+}: {
+  option: EChartsOption;
+  height?: number;
+  onClick?: (click: ChartClick) => void;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const chart = useRef<echarts.ECharts>();
+  const handler = useRef(onClick);
+  handler.current = onClick;
 
   useEffect(() => {
     if (!ref.current) return;
     chart.current = echarts.init(ref.current, "dark");
+    chart.current.on("click", (params) => {
+      const event = (params as { event?: { offsetX?: number; offsetY?: number } }).event;
+      handler.current?.({ value: params.value, x: event?.offsetX ?? 0, y: event?.offsetY ?? 0 });
+    });
     const observer = new ResizeObserver(() => chart.current?.resize());
     observer.observe(ref.current);
     return () => {

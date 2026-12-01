@@ -1,5 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   api,
@@ -9,12 +9,12 @@ import {
   type Machine,
   type OverviewPeriod,
   query,
-  type Reason,
 } from "../../api/client";
 import { textOn } from "../../shared/contrast";
 import { count, duration } from "../../shared/format";
-import { t } from "../../shared/i18n";
-import { describeError, EmptyState, QueryState, Skeleton } from "../../shared/QueryState";
+import { fill, t } from "../../shared/i18n";
+import { EmptyState, QueryState, Skeleton } from "../../shared/QueryState";
+import { ReasonDialog } from "../../shared/ReasonDialog";
 import { useShellNode } from "../../shared/Shell";
 import { useMe } from "../../shared/session";
 import { stateLabel, stateStyle } from "../../shared/states";
@@ -33,8 +33,6 @@ const ACTION = "#0369a1"; // the main action and the chosen period (sky-700); it
 const actionStyle = { backgroundColor: ACTION, color: textOn(ACTION) };
 
 const keyOf = (e: DowntimeEpisode) => `${e.machine_id}|${e.start_ts}`;
-const fill = (text: string, values: Record<string, string>) =>
-  Object.entries(values).reduce((s, [k, v]) => s.replace(`{${k}}`, v), text);
 
 function readPeriod(fromLink: string | null): OverviewPeriod {
   if (fromLink && PERIODS.includes(fromLink as OverviewPeriod)) return fromLink as OverviewPeriod;
@@ -117,152 +115,6 @@ function Counter({ summary }: { summary: DowntimeSummary }) {
           })}
         </p>
       )}
-    </div>
-  );
-}
-
-/** Focus stays inside the dialog: Tab from the last element goes to the first and back. */
-function trapFocus(event: KeyboardEvent<HTMLDivElement>) {
-  if (event.key !== "Tab") return;
-  const focusable = Array.from(
-    event.currentTarget.querySelectorAll<HTMLElement>("button:not([disabled]), input, textarea, select"),
-  );
-  if (!focusable.length) return;
-  const first = focusable[0];
-  const last = focusable[focusable.length - 1];
-  if (event.shiftKey && document.activeElement === first) {
-    event.preventDefault();
-    last.focus();
-  } else if (!event.shiftKey && document.activeElement === last) {
-    event.preventDefault();
-    first.focus();
-  }
-}
-
-/**
- * The tree of reasons of the operator screen: a group, then a reason — the reason is given at once to every
- * chosen stop. The comment, if any, is written before.
- */
-function ReasonDialog({
-  siteId,
-  stops,
-  onClose,
-  onSaved,
-}: {
-  siteId: number;
-  stops: DowntimeEpisode[];
-  onClose: () => void;
-  onSaved: (n: number) => void;
-}) {
-  const reasons = useQuery({
-    queryKey: ["reasons", "site", siteId],
-    queryFn: () => api<Reason[]>(`/reasons?site_id=${siteId}`),
-  });
-  const [group, setGroup] = useState<Reason | null>(null);
-  const [comment, setComment] = useState("");
-  const panel = useRef<HTMLDivElement>(null);
-  const save = useMutation({
-    mutationFn: (reasonId: number) =>
-      api<{ count: number }>("/downtime/annotations", {
-        method: "POST",
-        body: {
-          episodes: stops.map((e) => ({ machine_id: e.machine_id, start_ts: e.start_ts, end_ts: e.end_ts })),
-          reason_id: reasonId,
-          comment: comment.trim() || null,
-        },
-      }),
-    onSuccess: (result) => onSaved(result.count),
-  });
-
-  // the dialog takes the focus and gives it back when it closes
-  useEffect(() => {
-    const before = document.activeElement as HTMLElement | null;
-    return () => before?.focus();
-  }, []);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new list of buttons (groups or reasons) gets the focus
-  useEffect(() => {
-    panel.current?.querySelector<HTMLElement>("[data-choice]")?.focus();
-  }, [group, reasons.data]);
-
-  const choices = group ? (group.children ?? []) : (reasons.data ?? []);
-  const title = fill(t.downtime.dialogTitle, { stops: count(stops.length, t.words.downtimesOf) });
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center md:items-center">
-      <div className="absolute inset-0 bg-black/60" onClick={onClose} aria-hidden="true" />
-      <div
-        ref={panel}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="reason-dialog-title"
-        className="relative flex max-h-[90vh] w-full max-w-2xl flex-col gap-3 overflow-y-auto rounded-t-2xl border border-slate-700 bg-slate-900 p-4 shadow-2xl md:rounded-2xl"
-        onKeyDown={(event) => {
-          if (event.key === "Escape") onClose();
-          trapFocus(event);
-        }}
-      >
-        <div className="flex items-start justify-between gap-3">
-          <h2 id="reason-dialog-title" className="text-lg font-semibold">
-            {title}
-            {group && <span className="block text-sm font-normal text-slate-400">{group.name}</span>}
-          </h2>
-          <button
-            className="min-h-11 rounded-lg px-3 text-2xl leading-none text-slate-400 hover:bg-slate-800"
-            onClick={onClose}
-            aria-label={t.downtime.close}
-          >
-            ×
-          </button>
-        </div>
-        <label className="flex flex-col gap-1 text-sm text-slate-300">
-          {t.downtime.comment}
-          <input
-            className="min-h-11 rounded-lg border border-slate-700 bg-slate-950 px-3 text-base text-white"
-            value={comment}
-            maxLength={500}
-            onChange={(event) => setComment(event.target.value)}
-          />
-        </label>
-        <QueryState
-          query={reasons}
-          skeleton={<Skeleton rows={4} />}
-          isEmpty={(data) => data.length === 0}
-          empty={{ title: t.downtime.noReasons, hint: t.downtime.noReasonsHint }}
-        >
-          {() => (
-            <fieldset disabled={save.isPending} className="min-w-0">
-              <legend className="mb-2 text-sm font-semibold text-slate-300">
-                {group ? t.downtime.reasons : t.downtime.groups}
-              </legend>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" data-testid="reason-choices">
-                {choices.map((item) => (
-                  <button
-                    key={item.id}
-                    data-choice
-                    className="flex min-h-12 items-center justify-between gap-2 rounded-lg bg-slate-800 px-4 py-2 text-left font-medium hover:bg-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400"
-                    onClick={() => (group ? save.mutate(item.id) : setGroup(item))}
-                  >
-                    <span>{item.name}</span>
-                    {!group && <span aria-hidden="true">›</span>}
-                  </button>
-                ))}
-              </div>
-            </fieldset>
-          )}
-        </QueryState>
-        {save.isError && (
-          <p className="rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-200" role="alert">
-            {t.downtime.saveFailed}: {describeError(save.error)}
-          </p>
-        )}
-        {group && (
-          <button
-            className="min-h-11 self-start rounded-lg bg-slate-800 px-4 font-medium hover:bg-slate-700"
-            onClick={() => setGroup(null)}
-          >
-            {t.downtime.back}
-          </button>
-        )}
-      </div>
     </div>
   );
 }
@@ -454,15 +306,30 @@ function EpisodeCards({
   );
 }
 
+/** A number of the address (?site=1), or null. */
+const idOf = (value: string | null) => (value && Number.isInteger(Number(value)) ? Number(value) : null);
+
+/**
+ * Links from the overview and the side panel of a machine open the page on what they counted:
+ * ``?period=today&site=1&area=2&machine=5&missing=1`` — the period, the site and area at the top of the screen,
+ * the machine, "only without a reason".
+ */
 export function DowntimePage() {
   const { data: me } = useMe();
-  const { siteId, areaId, site } = useShellNode();
+  const node = useShellNode();
+  const { siteId, areaId, site } = node;
   const [params] = useSearchParams();
   const queryClient = useQueryClient();
   const phone = usePhone();
   const [period, setPeriodState] = useState<OverviewPeriod>(() => readPeriod(params.get("period")));
-  const [machineId, setMachineId] = useState<number | null>(null);
-  const [onlyMissing, setOnlyMissing] = useState(true);
+  const [machineId, setMachineId] = useState<number | null>(() => idOf(params.get("machine")));
+  const [onlyMissing, setOnlyMissing] = useState(params.get("missing") !== "0");
+  // the site and area of the link become those of the screen (shared by the pages of the frame)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, for the address the page was opened with
+  useEffect(() => {
+    const [linkSite, linkArea] = [idOf(params.get("site")), idOf(params.get("area"))];
+    if (linkSite !== null && (linkSite !== siteId || linkArea !== areaId)) node.setNode(linkSite, linkArea);
+  }, []);
   const [minText, setMinText] = useState(""); // empty: the default of the server
   const typed = minText.trim() === "" ? null : Number(minText.replace(",", "."));
   const minMinutes = typed !== null && Number.isFinite(typed) && typed >= 0 ? Math.min(typed, 1440) : null;
@@ -651,7 +518,7 @@ export function DowntimePage() {
         </div>
       )}
       {dialog && siteId !== null && (
-        <ReasonDialog siteId={siteId} stops={chosen} onClose={() => setDialog(false)} onSaved={saved} />
+        <ReasonDialog reasonsOf={{ site_id: siteId }} stops={chosen} onClose={() => setDialog(false)} onSaved={saved} />
       )}
     </div>
   );

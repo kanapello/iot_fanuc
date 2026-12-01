@@ -12,6 +12,7 @@ import {
   query,
   type RepairRequest,
 } from "../../api/client";
+import { EpisodePopup } from "../../shared/EpisodePopup";
 import { duration, number, percent } from "../../shared/format";
 import { t } from "../../shared/i18n";
 import { PartsVsPlan } from "../../shared/PartsVsPlan";
@@ -269,7 +270,16 @@ function TimelineCard({ machineId, live }: { machineId: number; live: Live | nul
         <span>{formatTime(start + span / 2)}</span>
         <span>{formatTime(end)}</span>
       </div>
-      {current ? (
+      {current && current.state !== "RUN" ? (
+        // a stop: its card with the reason and, for who may give reasons, the actions (ADR 0016)
+        <EpisodePopup
+          key={current.s}
+          machineId={machineId}
+          at={(current.s + current.e) / 2}
+          onClose={() => setSelected(null)}
+          className="w-full text-base"
+        />
+      ) : current ? (
         <div className="rounded-xl bg-slate-800 p-3 text-base">
           <div className="flex items-center gap-2 font-semibold">
             <span className="inline-block h-4 w-4 rounded" style={{ backgroundColor: stateColor(current.state) }} />

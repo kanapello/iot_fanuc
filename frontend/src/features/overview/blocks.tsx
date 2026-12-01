@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
-import type { Live, Machine, Overview } from "../../api/client";
+import { type Live, type Machine, type Overview, query } from "../../api/client";
+import { textOn } from "../../shared/contrast";
 import { count, duration, number, percent, percentChange, percentValue, plural, points } from "../../shared/format";
-import { t } from "../../shared/i18n";
+import { fill, t } from "../../shared/i18n";
 import { STATE_COLORS, stateLabel, stateStyle } from "../../shared/states";
 import { ChangePp } from "./ChangePp";
 
@@ -153,6 +154,31 @@ export function MachinesNowCard({
   );
 }
 
+const ACTION = "#0369a1"; // the main action (sky-700), its text by contrast
+const action = { backgroundColor: ACTION, color: textOn(ACTION) };
+
+/**
+ * «Разметить 3 простоя»: the page «Простои» on what was counted here — the period, the site and area (and the
+ * machine of a side panel), only the stops still missing a reason.
+ */
+export function ReviewLink({ to, stops, className = "" }: { to: string; stops: number; className?: string }) {
+  return (
+    <Link
+      to={to}
+      className={`inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-semibold hover:brightness-110 ${className}`}
+      style={action}
+      data-testid="review-link"
+    >
+      {fill(t.overview.review, { stops: count(stops, t.words.downtimes) })}
+    </Link>
+  );
+}
+
+/** The address of the page «Простои» for what the overview counted (``machine``: one machine). */
+export function reviewPath(period: string, siteId: number, areaId: number | null, machine?: number): string {
+  return `/downtime${query({ period, site: siteId, area: areaId, machine, missing: 1 })}`;
+}
+
 /** "короткие простои 6 мин", "наладка 4 мин": the rest of the time without a reason, by state. */
 const otherLabel = (state: string) => t.overview.shortStops[state] ?? stateLabel(state).toLowerCase();
 
@@ -218,10 +244,8 @@ export function DowntimeCard({ downtime, review }: { downtime: Overview["downtim
             {partly}
           </div>
         )}
-        {review && (none.count > 0 || partial.count > 0) && (
-          <Link to={review} className="mt-1 inline-block text-sm font-semibold text-sky-300 hover:underline">
-            {t.overview.review} →
-          </Link>
+        {review && none.count + partial.count > 0 && (
+          <ReviewLink to={review} stops={none.count + partial.count} className="mt-2" />
         )}
       </div>
       {rows.length > 0 && (

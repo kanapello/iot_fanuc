@@ -6,6 +6,7 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, type Interval, type Machine, type OeeRow, type ParetoRow, query, type Shift } from "../../api/client";
 import { Chart, registerCharts } from "../../shared/Chart";
+import { EpisodePopup } from "../../shared/EpisodePopup";
 import { duration, number, percent, percentValue } from "../../shared/format";
 import { t } from "../../shared/i18n";
 import { QueryState, Skeleton, SkeletonBlock } from "../../shared/QueryState";
@@ -47,7 +48,9 @@ export function AnalyticsPage() {
   const [preset, setPreset] = useState<Preset>("currentShift");
   const { data: me } = useMe();
   // shift boundaries are a property of a site, so analytics always works on one site (chosen at the top)
-  const { siteId, areaId } = useShellNode();
+  const { siteId, areaId, site } = useShellNode();
+  // a stop clicked on the timeline: the machine, a moment inside it, where to put its card
+  const [tapped, setTapped] = useState<{ machineId: number; at: number; x: number; y: number } | null>(null);
   const anchor = useMemo(() => new Date(Date.now() - 48 * 3600 * 1000).toISOString(), []);
 
   const { data: machines } = useQuery({ queryKey: ["machines"], queryFn: () => api<Machine[]>("/machines") });
@@ -276,7 +279,31 @@ export function AnalyticsPage() {
           isEmpty={() => !shown.length}
           empty={{ title: t.analytics.noMachines, hint: t.overview.chooseSite }}
         >
-          {() => <Chart option={ganttOption} height={90 + shown.length * 44} />}
+          {() => (
+            // a stop of the timeline: its card (state, start, length, reason; actions for who may give reasons)
+            <div className="relative">
+              <Chart
+                option={ganttOption}
+                height={90 + shown.length * 44}
+                onClick={({ value, x, y }) => {
+                  const [row, start, end, state] = value as [number, number, number, string];
+                  if (state === "RUN") return setTapped(null);
+                  setTapped({ machineId: shown[row].id, at: (start + end) / 2, x, y });
+                }}
+              />
+              {tapped && (
+                <EpisodePopup
+                  key={`${tapped.machineId}:${tapped.at}`}
+                  machineId={tapped.machineId}
+                  at={tapped.at}
+                  timeZone={site?.timezone}
+                  onClose={() => setTapped(null)}
+                  className="absolute"
+                  style={{ left: `min(max(0px, ${tapped.x - 160}px), calc(100% - 20rem))`, top: tapped.y + 12 }}
+                />
+              )}
+            </div>
+          )}
         </QueryState>
       </Card>
 
