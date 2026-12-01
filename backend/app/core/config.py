@@ -102,6 +102,9 @@ class Settings(BaseSettings):
     # when the median machine time per part exceeds the cycle norm by more than this many percent.
     overview_utilization_drop_pp: float = 10.0
     overview_slow_cycle_pct: float = 10.0
+    # Downtime review (ADR 0016): the page «Простои» lists, and the overview counts, the stops without a
+    # reason from this many minutes on (the default of the page's filter).
+    downtime_min_minutes: float = 5.0
 
 
 @lru_cache

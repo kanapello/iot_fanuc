@@ -5,7 +5,8 @@ Everything is read from derived data, never from raw telemetry:
 * utilization = RUN time / calendar time from ``state_intervals``, so RUN outside shifts and breaks counts;
 * OEE, availability and performance from the summed components of ``oee_hourly`` (hours outside shifts
   have no rows: a gap on the chart, not a zero);
-* output from ``part_events`` and ``scrap_records``; downtime from ``downtime_pareto``; cycles from
+* output from ``part_events`` and ``scrap_records``; downtime from ``downtime_pareto``; the stops without a
+  reason from ``reports.downtime`` (the episodes of the page «Простои», ADR 0016); cycles from
   ``cycles.summaries``.
 
 A period is compared with the previous period of the same kind (the same elapsed part of it) and with
@@ -29,6 +30,7 @@ from app.oee import service as oee
 from app.oee.calc import aggregate
 from app.reports import alarms
 from app.reports import cycles as cycle_reports
+from app.reports import downtime as downtime_review
 from app.reports.service import downtime_pareto
 from app.timeline import service as timeline
 from app.timeline.builder import ALARM, IDLE, OFFLINE, RUN, SETUP, STOP
@@ -223,8 +225,12 @@ async def overview(
     now: datetime,
     utilization_drop_pp: float,
     slow_cycle_pct: float,
+    min_downtime_s: float = 300.0,
 ) -> dict[str, Any]:
-    """The overview of ``machines`` (one site, ``node``) for a period ending at ``now`` at the latest."""
+    """The overview of ``machines`` (one site, ``node``) for a period ending at ``now`` at the latest.
+
+    ``min_downtime_s``: the stops without a reason are counted from this length, as the page «Простои» does
+    with its default filter."""
     tz = ZoneInfo(node["timezone"])
     period = await resolve_period(session, node, period_key, now)
     ids = [m["id"] for m in machines]
@@ -296,7 +302,9 @@ async def overview(
     pareto = await downtime_pareto(session, ids, period.start, end_now, now) if started else []
     reasons = [r for r in pareto if r["reason_id"] is not None]
     unexplained = {r["state"]: r["duration_s"] for r in pareto if r["reason_id"] is None}
-    unexplained_count = {r["state"]: r["count"] for r in pareto if r["reason_id"] is None}
+    # the stops that need a reason, as on the page «Простои» with its default filters
+    stops = await downtime_review.describe(session, machines, period.start, end_now, now) if started else []
+    listed = downtime_review.unexplained_in(stops, min_downtime_s, period.start, end_now)
     downtime = {
         "reasons": [
             {
@@ -314,8 +322,13 @@ async def overview(
         "unexplained": {
             "total_s": sum(unexplained.values()),
             "by_state": {state: unexplained.get(state, 0.0) for state in (*DOWNTIME_STATES, OFFLINE)},
-            # intervals of each state with no reason at all (the pareto's own count): "N stops without a reason"
-            "count_by_state": {state: unexplained_count.get(state, 0) for state in (*DOWNTIME_STATES, OFFLINE)},
+            # "N stops without a reason": the episodes of at least min_downtime_s, the partial ones apart
+            "episodes": downtime_review.summarize(stops, min_downtime_s),
+            # the rest of the time without a reason: shorter stops, pauses, setup, no connection
+            "other_by_state": {
+                state: max(unexplained.get(state, 0.0) - listed.get(state, 0.0), 0.0)
+                for state in (*DOWNTIME_STATES, OFFLINE)
+            },
         },
     }
 

@@ -38,7 +38,7 @@ test("overview: cards, machines now, the machine panel and «Открыть ст
   // downtime: either nothing, said in one line, or "Без причины" on a row of its own with stops and time
   const downtime = page.getByTestId("downtime");
   if (await downtime.count())
-    await expect(downtime.getByTestId("without-reason")).toContainText(/Без причины\s*\d+\s\S+ · \d/);
+    await expect(downtime.getByTestId("without-reason")).toContainText(/Без причины\s*\d+\s\S+ от \d+\sмин · \d/);
   else await expect(page.getByText("— простоев нет")).toBeVisible();
 
   // the side panel of a machine

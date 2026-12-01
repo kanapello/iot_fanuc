@@ -16,6 +16,7 @@ MACHINE_VIEW = "machine.view"  # machines, live state
 OPERATOR_INPUT = "operator.input"  # downtime reason, scrap, setup mark
 ANALYTICS_VIEW = "analytics.view"  # timeline, OEE, reports
 JOURNAL_EDIT = "journal.edit"  # correct downtime reasons and scrap
+DOWNTIME_REVIEW = "downtime.review"  # reasons of past stops, one by one and in batches (page «Простои»)
 REFERENCE_VIEW = "reference.view"  # shifts, reasons, norms, rules
 NORMS_EDIT = "norms.edit"  # cycle norms / programs
 REFERENCE_EDIT = "reference.edit"  # shifts, reasons, rules
@@ -31,10 +32,28 @@ REPAIRS_MANAGE = "repairs.manage"  # service: take requests through to done, mai
 ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
     "operator": frozenset({MACHINE_VIEW, OPERATOR_INPUT}),
     "master": frozenset(
-        {MACHINE_VIEW, OPERATOR_INPUT, ANALYTICS_VIEW, JOURNAL_EDIT, REFERENCE_VIEW, REPAIRS_VIEW, REPAIRS_REQUEST}
+        {
+            MACHINE_VIEW,
+            OPERATOR_INPUT,
+            ANALYTICS_VIEW,
+            JOURNAL_EDIT,
+            DOWNTIME_REVIEW,
+            REFERENCE_VIEW,
+            REPAIRS_VIEW,
+            REPAIRS_REQUEST,
+        }
     ),
     "engineer": frozenset(
-        {MACHINE_VIEW, ANALYTICS_VIEW, REFERENCE_VIEW, NORMS_EDIT, COLLECTORS_VIEW, REPAIRS_VIEW, REPAIRS_REQUEST}
+        {
+            MACHINE_VIEW,
+            ANALYTICS_VIEW,
+            DOWNTIME_REVIEW,
+            REFERENCE_VIEW,
+            NORMS_EDIT,
+            COLLECTORS_VIEW,
+            REPAIRS_VIEW,
+            REPAIRS_REQUEST,
+        }
     ),
     "admin": frozenset(
         {
@@ -42,6 +61,7 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
             OPERATOR_INPUT,
             ANALYTICS_VIEW,
             JOURNAL_EDIT,
+            DOWNTIME_REVIEW,
             REFERENCE_VIEW,
             NORMS_EDIT,
             REFERENCE_EDIT,
@@ -54,11 +74,13 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
     ),
     # employee of the service company: machines, states, alarms and running hours of every customer;
     # works repair requests and maintenance (ADR 0006); keeps the internal archive of geometric accuracy
-    # tests (ADR 0005). Customers have no geometry rights.
+    # tests (ADR 0005). Customers have no geometry rights. Gives reasons of past stops of the machines it
+    # reaches (ADR 0016).
     "service": frozenset(
         {
             MACHINE_VIEW,
             ANALYTICS_VIEW,
+            DOWNTIME_REVIEW,
             COLLECTORS_VIEW,
             GEOMETRY_VIEW,
             GEOMETRY_EDIT,

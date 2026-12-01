@@ -25,6 +25,7 @@ const PassportPage = page(() => import("./features/passport/PassportPage"), "Pas
 const Shell = page(() => import("./shared/Shell"), "Shell");
 const OverviewPage = page(() => import("./features/overview/OverviewPage"), "OverviewPage");
 const AnalyticsPage = page(() => import("./features/analytics/AnalyticsPage"), "AnalyticsPage");
+const DowntimePage = page(() => import("./features/downtime/DowntimePage"), "DowntimePage");
 const AlarmsPage = page(() => import("./features/alarms/AlarmsPage"), "AlarmsPage");
 const RepairsPage = page(() => import("./features/repairs/RepairsPage"), "RepairsPage");
 const ServicePage = page(() => import("./features/service/ServicePage"), "ServicePage");
@@ -70,6 +71,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
             <Route element={<Shell />}>
               <Route path="/machines" element={<MachinesPage />} />
               <Route path="/analytics" element={<AnalyticsPage />} />
+              <Route path="/downtime" element={<DowntimePage />} />
               <Route path="/admin" element={<AdminPage />} />
               <Route path="/alarms" element={<AlarmsPage />} />
               <Route path="/repairs" element={<RepairsPage />} />

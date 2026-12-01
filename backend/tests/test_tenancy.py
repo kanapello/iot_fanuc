@@ -22,6 +22,7 @@ from app.core.config import Settings
 from app.core.security import hash_token
 from app.geometry import service as geometry
 from app.repairs import maintenance, records, requests
+from app.timeline import service as timeline
 from app.worker.__main__ import Worker
 from app.worker.live import live_channel, live_key
 from tests.conftest import Seed, put_samples, seed_reference
@@ -299,6 +300,19 @@ def foreign_calls(w: World) -> dict[tuple[str, str], list[Call]]:
             )
         ],
         ("DELETE", "/annotations/{annotation_id}"): [Call(f"/annotations/{w.ids['annotation_a']}", "hidden")],
+        # downtime review: the stops of organization A and their reasons given afterwards
+        ("GET", "/downtime/episodes"): [
+            Call("/downtime/episodes", "empty", params=aimed),
+            Call("/downtime/episodes", "clean", params=period),
+            Call("/downtime/episodes", "hidden", params={"site_id": a.site_id, "period": "7d"}),
+        ],
+        ("POST", "/downtime/annotations"): [
+            Call(
+                "/downtime/annotations",
+                "hidden",
+                json={"episodes": [{"machine_id": m, "start_ts": FROM}], "reason_id": w.b.unplanned_reason_id},
+            ),
+        ],
         ("POST", "/scrap"): [Call("/scrap", "hidden", json={"machine_id": m, "qty": 1})],
         ("GET", "/admin/{name}"): [
             *[Call(f"/admin/{name}", "clean") for name in crud_rows],
@@ -606,8 +620,13 @@ async def test_kiosk_token_is_bound_to_one_machine_or_area(world: World, session
         assert (await http.get("/auth/me")).json()["kiosk"] == {"machine_id": m1, "area_id": None}
         assert (await http.get(f"/machines/{m2}")).status_code == 404
         assert (await http.get(f"/machines/{world.b.machine_id}")).status_code == 404
-        annotation = {"machine_id": m1, "start_ts": FROM, "reason_id": reason}
+        # the reason of the current stop only, from its start (what the screen shows); not of earlier stops
+        async with session_factory() as session:
+            state = await timeline.current_state(session, m1)
+        assert state is not None and state["downtime_since"] is not None
+        annotation = {"machine_id": m1, "start_ts": state["downtime_since"].isoformat(), "reason_id": reason}
         assert (await http.post("/annotations", json=annotation)).status_code == 201
+        assert (await http.post("/annotations", json={**annotation, "start_ts": FROM})).status_code == 403
         assert (await http.post("/annotations", json={**annotation, "machine_id": m2})).status_code == 404
         assert (await http.post(f"/machines/{m2}/setup", json={"active": True})).status_code == 404
         assert (await http.get("/reasons", params={"machine_id": m1})).status_code == 200
@@ -647,6 +666,61 @@ async def test_kiosk_token_is_bound_to_one_machine_or_area(world: World, session
         assert (await http.get("/machines")).status_code == 401
     async with client(issued["token"]) as http:
         assert await get_ids(http) == {m2}
+
+
+async def test_reasons_of_past_stops_by_role(world: World, session_factory: Factory) -> None:
+    """Master, engineer, administrator and the service give reasons of past stops of the machines they reach
+    (ADR 0016); the operator and the kiosk only of the current stop; a TV enters nothing."""
+    m1, m2, m3, mb = world.a1.machine_id, world.a1_second.machine_id, world.a2.machine_id, world.b.machine_id
+    stop = {"start_ts": (T0 + timedelta(seconds=900)).isoformat(), "end_ts": (T0 + timedelta(seconds=1820)).isoformat()}
+
+    def batch(*machines: int, reason: int = world.a1.planned_reason_id) -> dict[str, Any]:
+        return {"episodes": [{"machine_id": m, **stop} for m in machines], "reason_id": reason}
+
+    async def annotated(machine_id: int) -> set[str | None]:
+        async with session_factory() as session:
+            rows = await session.execute(
+                text("SELECT author FROM downtime_annotations WHERE machine_id = :m AND end_ts IS NOT NULL"),
+                {"m": machine_id},
+            )
+            return {r.author for r in rows}
+
+    expected = {
+        "master_a1": True, "engineer_a1": True, "admin_a": True, "service": True,
+        "operator_a1": False, "kiosk_a": False, "display_a": False,
+    }  # fmt: skip
+    for who, allowed in expected.items():
+        async with client(world.tokens[who]) as http:
+            assert (await http.get("/auth/me")).json()["menu"]["downtime"] is allowed, who
+            if not allowed:
+                assert (await http.post("/downtime/annotations", json=batch(m1))).status_code == 403, who
+                assert (await http.get("/downtime/episodes", params={"from": FROM})).status_code == 403, who
+
+    async with client(world.tokens["master_a1"]) as http:  # the own area, not the neighbouring one
+        rows = (await http.get("/downtime/episodes", params={"from": FROM})).json()["episodes"]
+        assert {r["machine_id"] for r in rows} == {m1}
+        assert (await http.post("/downtime/annotations", json=batch(m1, m2))).status_code == 404
+        assert await annotated(m1) == set()  # all or nothing
+        assert (await http.post("/downtime/annotations", json=batch(m1))).status_code == 201
+        assert await annotated(m1) == {"acme-master"}
+    async with client(world.tokens["engineer_a1"]) as http:  # the whole site, not the other site
+        assert (await http.post("/downtime/annotations", json=batch(m1, m2))).status_code == 201
+        assert (await http.post("/downtime/annotations", json=batch(m3))).status_code == 404
+        assert await annotated(m2) == {"acme-engineer"}
+    async with client(world.tokens["admin_a"]) as http:
+        assert (await http.post("/downtime/annotations", json=batch(m3))).status_code == 201
+        assert (await http.post("/downtime/annotations", json=batch(mb))).status_code == 404
+    async with client(world.tokens["service"]) as http:  # every customer, each with its own reasons
+        assert (await http.post("/downtime/annotations", json=batch(m1, mb))).status_code == 422
+        assert (
+            await http.post("/downtime/annotations", json=batch(mb, reason=world.b.planned_reason_id))
+        ).status_code == 201
+        assert await annotated(mb) == {"service-engineer"}
+    async with client(world.tokens["operator_a1"]) as http:  # the operator screen: the current stop only
+        single = {"machine_id": m1, "start_ts": stop["start_ts"], "reason_id": world.a1.planned_reason_id}
+        assert (await http.post("/annotations", json=single)).status_code == 403
+    async with client(world.tokens["master_a1"]) as http:  # a master also through the screen's route
+        assert (await http.post("/annotations", json=single)).status_code == 201
 
 
 async def test_roles_are_granted_only_inside_the_own_organization(world: World) -> None:

@@ -213,11 +213,17 @@ export function OperatorPage() {
   const shift = live.shift;
 
   const pickReason = async (reasonId: number) => {
-    await api("/annotations", {
-      method: "POST",
-      body: { machine_id: machineId, start_ts: live.downtime_since ?? live.since, reason_id: reasonId },
-    });
-    setPanel("none");
+    try {
+      await api("/annotations", {
+        method: "POST",
+        body: { machine_id: machineId, start_ts: live.downtime_since ?? live.since, reason_id: reasonId },
+      });
+      setNotice("");
+      setPanel("none");
+    } catch {
+      // e.g. the stop has just ended and a new one began: the server takes the reason of the current stop only
+      setNotice(t.operator.reasonFailed);
+    }
   };
   const markCollision = async () => {
     setBusy(true);

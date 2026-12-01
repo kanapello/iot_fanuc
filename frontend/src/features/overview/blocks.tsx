@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Link } from "react-router-dom";
 import type { Live, Machine, Overview } from "../../api/client";
 import { count, duration, number, percent, percentChange, percentValue, plural, points } from "../../shared/format";
 import { t } from "../../shared/i18n";
@@ -152,12 +153,26 @@ export function MachinesNowCard({
   );
 }
 
-/** Downtime by reason; the stops nobody gave a reason come first, as a row of their own. */
-export function DowntimeCard({ downtime }: { downtime: Overview["downtime"] }) {
+/** "короткие простои 6 мин", "наладка 4 мин": the rest of the time without a reason, by state. */
+const otherLabel = (state: string) => t.overview.shortStops[state] ?? stateLabel(state).toLowerCase();
+
+/**
+ * Downtime by reason; the stops nobody gave a reason come first, as a row of their own: the stops of the page
+ * «Простои» with its default filters (ADR 0016) — the same number there and here, with the threshold said;
+ * the ones with a reason on a part of them apart. ``review``: the link to the page, for those who may give reasons.
+ */
+export function DowntimeCard({ downtime, review }: { downtime: Overview["downtime"]; review?: string | null }) {
   const { unexplained } = downtime;
-  const stops = NEED_REASON.reduce((sum, s) => sum + (unexplained.count_by_state?.[s] ?? 0), 0);
-  const stopSeconds = NEED_REASON.reduce((sum, s) => sum + (unexplained.by_state[s] ?? 0), 0);
-  const others = Object.entries(unexplained.by_state).filter(([s, v]) => !NEED_REASON.includes(s) && v >= 60);
+  const stops = unexplained.episodes;
+  const none = stops.unexplained;
+  const partial = stops.partial;
+  const threshold = t.overview.fromLength.replace("{min}", duration(stops.min_duration_s));
+  // by state only when there are both: one state would repeat the row
+  const byState = NEED_REASON.filter((s) => (none.by_state[s]?.count ?? 0) > 0);
+  const others = Object.entries(unexplained.other_by_state).filter(([, v]) => v >= 60);
+  const partly = (partial.count === 1 ? t.overview.partlyOne : t.overview.partly)
+    .replace("{n}", number(partial.count))
+    .replace("{time}", duration(partial.unexplained_s));
   const rows = [
     ...downtime.reasons.map((r) => ({
       key: `r${r.reason_id}`,
@@ -179,26 +194,34 @@ export function DowntimeCard({ downtime }: { downtime: Overview["downtime"] }) {
       : []),
   ];
   const max = Math.max(...rows.map((r) => r.seconds), 1);
-  if (rows.length === 0 && stopSeconds < 1 && !others.length)
+  if (rows.length === 0 && none.count === 0 && partial.count === 0 && !others.length)
     return <EmptyLine title={t.overview.downtime} text={t.overview.noDowntime} />;
   return (
     <Panel title={t.overview.downtime} testId="downtime">
       <div
-        className={`rounded-lg border px-3 py-2 ${stops > 0 || stopSeconds >= 60 ? "border-amber-500/50 bg-amber-500/10" : "border-slate-700"}`}
+        className={`rounded-lg border px-3 py-2 ${none.count > 0 || partial.count > 0 ? "border-amber-500/50 bg-amber-500/10" : "border-slate-700"}`}
         data-testid="without-reason"
       >
         <div className="flex flex-wrap items-baseline justify-between gap-x-3">
           <span className="font-semibold">{t.overview.withoutReason}</span>
           <span className="tabular font-semibold">
-            {count(stops, t.words.downtimes)} · {duration(stopSeconds)}
+            {count(none.count, t.words.downtimes)} {threshold} · {duration(none.duration_s)}
           </span>
         </div>
-        {stopSeconds >= 60 && (
+        {byState.length > 1 && (
           <div className="mt-0.5 text-xs text-slate-300">
-            {NEED_REASON.filter((s) => (unexplained.by_state[s] ?? 0) >= 60)
-              .map((s) => `${stateLabel(s)} ${duration(unexplained.by_state[s])}`)
-              .join(" · ")}
+            {byState.map((s) => `${stateLabel(s)} ${duration(none.by_state[s].duration_s)}`).join(" · ")}
           </div>
+        )}
+        {partial.count > 0 && (
+          <div className="mt-0.5 text-xs text-amber-200" data-testid="partly">
+            {partly}
+          </div>
+        )}
+        {review && (none.count > 0 || partial.count > 0) && (
+          <Link to={review} className="mt-1 inline-block text-sm font-semibold text-sky-300 hover:underline">
+            {t.overview.review} →
+          </Link>
         )}
       </div>
       {rows.length > 0 && (
@@ -222,8 +245,7 @@ export function DowntimeCard({ downtime }: { downtime: Overview["downtime"] }) {
       )}
       {others.length > 0 && (
         <p className="mt-3 text-xs text-slate-400">
-          {t.overview.alsoWithoutReason}:{" "}
-          {others.map(([s, v]) => `${stateLabel(s).toLowerCase()} ${duration(v)}`).join(" · ")}
+          {t.overview.alsoWithoutReason}: {others.map(([s, v]) => `${otherLabel(s)} ${duration(v)}`).join(" · ")}
         </p>
       )}
     </Panel>

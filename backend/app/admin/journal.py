@@ -1,12 +1,16 @@
 """User input bound to time: downtime annotations and scrap records.
 
-Only operators' actions write these tables. An open annotation ends when the
+Only people's actions write these tables. An open annotation ends when the
 machine runs again; that end is derived on read (view downtime_annotations_resolved).
+
+One reason per moment (ADR 0016): a new annotation replaces the reason on its span — the annotations
+it overlaps, open and closed, are cut at its borders; outside the span they stay as they were.
 """
 
 from __future__ import annotations
 
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
@@ -19,11 +23,22 @@ from app.timeline.service import setup_active
 
 _ANNOTATION_SELECT = (
     "SELECT a.id, a.machine_id, a.start_ts, a.effective_end_ts AS end_ts, a.end_ts IS NULL AS open_ended, "
-    "a.reason_id, a.comment, a.operator, a.created_at, "
+    "a.reason_id, a.comment, a.operator, a.author, a.created_at, "
     "r.name AS reason_name, r.code AS reason_code, r.category, r.color, p.name AS group_name "
     "FROM downtime_annotations_resolved a JOIN downtime_reasons r ON r.id = a.reason_id "
     "LEFT JOIN downtime_reasons p ON p.id = r.parent_id "
 )
+# annotations of one machine are written one transaction at a time (two-key advisory lock: class, machine)
+_LOCK_CLASS = 7301
+
+
+@dataclass(frozen=True, slots=True)
+class Span:
+    """A span of time of one machine to annotate; ``end`` None: until the machine runs again."""
+
+    machine_id: int
+    start: datetime
+    end: datetime | None = None
 
 
 async def add_annotation(
@@ -34,32 +49,107 @@ async def add_annotation(
     reason_id: int,
     comment: str | None,
     operator: str | None,
+    author: str | None = None,
 ) -> int:
-    """Attach a reason to a period of time. An open annotation lasts until the machine runs again."""
+    """Attach a reason to a period of time. An open annotation lasts until the machine runs again.
+
+    The reason replaces whatever covered the period before (one reason per moment)."""
     await _check_reason(session, "downtime_reasons", reason_id, machine_id)
-    # one reason per moment: a new annotation replaces the open one of the same stretch
-    await session.execute(
-        text("DELETE FROM downtime_annotations WHERE machine_id = :m AND end_ts IS NULL AND start_ts >= :start"),
-        {"m": machine_id, "start": start_ts},
-    )
+    new_id = await _put(session, Span(machine_id, start_ts, end_ts), reason_id, comment, operator, author)
+    await mark_oee_dirty(session, {machine_id: start_ts})
+    return new_id
+
+
+async def add_annotations(
+    session: AsyncSession, spans: Sequence[Span], reason_id: int, comment: str | None, author: str | None
+) -> list[int]:
+    """One reason for many spans (the page «Простои»): all or nothing, in the caller's transaction."""
+    for machine_id in sorted({s.machine_id for s in spans}):
+        await _check_reason(session, "downtime_reasons", reason_id, machine_id)
+    ids = []
+    for span in sorted(spans, key=lambda s: (s.machine_id, s.start)):
+        ids.append(await _put(session, span, reason_id, comment, None, author))
+    earliest: dict[int, datetime] = {}
+    for span in spans:
+        earliest[span.machine_id] = min(earliest.get(span.machine_id, span.start), span.start)
+    await mark_oee_dirty(session, earliest)
+    return ids
+
+
+async def _put(
+    session: AsyncSession, span: Span, reason_id: int, comment: str | None, operator: str | None, author: str | None
+) -> int:
+    await _clear(session, span)
     new_id = (
         await session.execute(
             text(
-                "INSERT INTO downtime_annotations (machine_id, start_ts, end_ts, reason_id, comment, operator) "
-                "VALUES (:m, :start, :end, :reason, :comment, :operator) RETURNING id"
+                "INSERT INTO downtime_annotations (machine_id, start_ts, end_ts, reason_id, comment, operator, author) "
+                "VALUES (:m, :start, :end, :reason, :comment, :operator, :author) RETURNING id"
             ),
             {
-                "m": machine_id,
-                "start": start_ts,
-                "end": end_ts,
+                "m": span.machine_id,
+                "start": span.start,
+                "end": span.end,
                 "reason": reason_id,
                 "comment": comment,
                 "operator": operator,
+                "author": author,
             },
         )
     ).scalar_one()
-    await mark_oee_dirty(session, {machine_id: start_ts})
     return int(new_id)
+
+
+async def _clear(session: AsyncSession, span: Span) -> None:
+    """Free the span for a new annotation: overlapping annotations are deleted, cut or split at its borders.
+
+    The span of an open annotation (and of the new one without an end) lasts until the machine runs again,
+    as the view resolves it; a piece after the span keeps the old reason, its author and time of entry.
+    """
+    params: dict[str, Any] = {"m": span.machine_id, "start": span.start, "lock": _LOCK_CLASS}
+    await session.execute(text("SELECT pg_advisory_xact_lock(:lock, :m)"), params)
+    end = span.end
+    if end is None:  # until the first RUN after the start, if the machine has run since
+        end = (
+            await session.execute(
+                text(
+                    "SELECT min(start_ts) FROM state_intervals WHERE machine_id = :m AND state = 'RUN' "
+                    "AND start_ts > :start"
+                ),
+                params,
+            )
+        ).scalar_one_or_none()
+    params["end"] = end
+    rows = await session.execute(
+        text(
+            "SELECT id, start_ts, end_ts, effective_end_ts FROM downtime_annotations_resolved WHERE machine_id = :m "
+            "AND (CAST(:end AS timestamptz) IS NULL OR start_ts < :end) "
+            "AND (effective_end_ts IS NULL OR effective_end_ts > :start)"
+        ),
+        params,
+    )
+    for row in rows.all():
+        old_end = row.effective_end_ts  # None: open, the machine has not run since
+        before = row.start_ts < span.start  # a part of the old annotation lies before the span
+        after = end is not None and (old_end is None or old_end > end)  # ... and after it
+        changed = {"id": row.id, "start": span.start, "end": end}
+        if before and after:
+            # split: a copy keeps the part after the span (an open one stays open: it ends at the same next RUN)
+            await session.execute(
+                text(
+                    "INSERT INTO downtime_annotations "
+                    "(machine_id, start_ts, end_ts, reason_id, comment, operator, author, created_at) "
+                    "SELECT machine_id, :end, end_ts, reason_id, comment, operator, author, created_at "
+                    "FROM downtime_annotations WHERE id = :id"
+                ),
+                changed,
+            )
+        if before:
+            await session.execute(text("UPDATE downtime_annotations SET end_ts = :start WHERE id = :id"), changed)
+        elif after:
+            await session.execute(text("UPDATE downtime_annotations SET start_ts = :end WHERE id = :id"), changed)
+        else:
+            await session.execute(text("DELETE FROM downtime_annotations WHERE id = :id"), changed)
 
 
 class ForeignReasonError(ValueError):

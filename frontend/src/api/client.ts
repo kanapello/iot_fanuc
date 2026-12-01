@@ -83,6 +83,7 @@ export interface Me {
   menu: {
     dashboard: boolean;
     analytics: boolean;
+    downtime: boolean;
     references: boolean;
     structure: boolean;
     users: boolean;
@@ -222,6 +223,55 @@ export interface Reason {
   color: string;
   uses?: number; // with machine_id: stops of this machine in the last 7 days with this reason
   children?: Reason[];
+}
+
+/** A reason given to a stop (GET /downtime/episodes): how long of the stop it covers. */
+export interface EpisodeReason {
+  id: number;
+  name: string;
+  group_name: string | null;
+  category: string;
+  color: string | null;
+  seconds: number;
+}
+
+/** A stop that needs a reason: STOP with the IDLE it grew from, or ALARM (ADR 0016). */
+export interface DowntimeEpisode {
+  machine_id: number;
+  machine_name: string;
+  area_id: number | null;
+  area_name: string | null;
+  state: string;
+  start_ts: string;
+  end_ts: string | null; // null: still going on
+  open: boolean;
+  duration_s: number;
+  status: "none" | "partial" | "full";
+  unexplained_s: number;
+  reason: EpisodeReason | null; // the main (longest) one
+  reasons: EpisodeReason[];
+  annotated_by: string | null;
+  annotated_at: string | null;
+  comment: string | null;
+}
+
+/** Stops of at least ``min_duration_s``: without a reason (count, hours, by state); partial ones apart. */
+export interface DowntimeSummary {
+  min_duration_s: number;
+  unexplained: { count: number; duration_s: number; by_state: Record<string, { count: number; duration_s: number }> };
+  partial: { count: number; unexplained_s: number };
+  annotated: { count: number };
+}
+
+export interface DowntimeEpisodes {
+  from: string;
+  to: string;
+  now: string;
+  filters: { min_minutes: number; unexplained_only: boolean };
+  period: { key: OverviewPeriod; shift_name: string | null; timezone: string; step: "hour" | "day" } | null;
+  summary: DowntimeSummary;
+  episodes: DowntimeEpisode[]; // newest first, at most 500
+  truncated: boolean;
 }
 
 export interface OeeRow {
@@ -627,8 +677,14 @@ export interface Overview {
       count: number;
     }[];
     other_reasons_s: number;
-    // count_by_state: intervals of each state nobody gave a reason (the "stops without a reason")
-    unexplained: { total_s: number; by_state: Record<string, number>; count_by_state?: Record<string, number> };
+    unexplained: {
+      total_s: number; // the Pareto's time without a reason, by state
+      by_state: Record<string, number>;
+      // "N stops without a reason": the episodes of the page «Простои» with its default filters (ADR 0016)
+      episodes: DowntimeSummary;
+      // the rest of the time without a reason: shorter stops, pauses, setup, no connection
+      other_by_state: Record<string, number>;
+    };
   };
   below_usual: { machine_id: number; name: string; utilization: number; usual: number; change: number }[];
   slow_cycles: {
