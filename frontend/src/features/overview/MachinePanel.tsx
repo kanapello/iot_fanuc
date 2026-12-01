@@ -15,6 +15,7 @@ import { t } from "../../shared/i18n";
 import { Icon } from "../../shared/Shell";
 import { STATE_COLORS, stateLabel, stateStyle } from "../../shared/states";
 import { ChangePp } from "./ChangePp";
+import { edgeLabels, periodLabel } from "./period";
 
 function Metric({ label, value, change }: { label: string; value: string; change: React.ReactNode }) {
   return (
@@ -112,7 +113,7 @@ export function MachinePanel({
             ×
           </button>
         </div>
-        <p className="mt-1 text-xs text-slate-500">{t.overview.periods[overview.period.key]}</p>
+        <p className="mt-1 text-xs text-slate-500">{periodLabel(overview.period)}</p>
 
         <div className="mt-3 grid grid-cols-2 gap-2">
           <Metric
@@ -180,20 +181,9 @@ export function MachinePanel({
           })}
         </div>
         <div className="mt-1 flex justify-between text-xs text-slate-500">
-          <span>
-            {new Date(from).toLocaleString("ru-RU", {
-              dateStyle: "short",
-              timeStyle: "short",
-              timeZone: overview.period.timezone,
-            })}
-          </span>
-          <span>
-            {new Date(to).toLocaleString("ru-RU", {
-              dateStyle: "short",
-              timeStyle: "short",
-              timeZone: overview.period.timezone,
-            })}
-          </span>
+          {edgeLabels(overview.period).map((label, i) => (
+            <span key={i === 0 ? "from" : "to"}>{label}</span>
+          ))}
         </div>
 
         <h3 className="mt-5 text-sm font-semibold text-slate-300">{t.overview.panel.reasons}</h3>
