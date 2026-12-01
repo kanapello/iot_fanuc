@@ -3,7 +3,7 @@ import { createContext, type ReactNode, useContext, useEffect, useState } from "
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { setToken } from "../api/client";
 import { t } from "./i18n";
-import { NodePicker, roleLabel, useMe, useNodeSelection } from "./session";
+import { NodePicker, NodeSelect, roleLabel, useMe, useNodeSelection } from "./session";
 
 type Selection = ReturnType<typeof useNodeSelection>;
 const NodeContext = createContext<Selection | null>(null);
@@ -205,7 +205,17 @@ export function Shell({ children }: { children?: ReactNode }) {
             >
               <Icon name={collapsed ? "expand" : "collapse"} />
             </button>
-            {me && <NodePicker sites={me.sites} selection={selection} allowAllSites={false} />}
+            {/* a phone: site and area in one select; wider: two */}
+            {me && (
+              <div className="flex min-w-0 flex-1 md:hidden">
+                <NodeSelect sites={me.sites} selection={selection} allowAllSites={false} />
+              </div>
+            )}
+            {me && (
+              <div className="hidden md:block">
+                <NodePicker sites={me.sites} selection={selection} allowAllSites={false} />
+              </div>
+            )}
             {me && me.sites.length === 1 && (
               <span className="text-sm font-medium text-slate-300">{selection.site?.name}</span>
             )}

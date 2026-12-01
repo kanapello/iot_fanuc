@@ -627,7 +627,8 @@ export interface Overview {
       count: number;
     }[];
     other_reasons_s: number;
-    unexplained: { total_s: number; by_state: Record<string, number> };
+    // count_by_state: intervals of each state nobody gave a reason (the "stops without a reason")
+    unexplained: { total_s: number; by_state: Record<string, number>; count_by_state?: Record<string, number> };
   };
   below_usual: { machine_id: number; name: string; utilization: number; usual: number; change: number }[];
   slow_cycles: {
