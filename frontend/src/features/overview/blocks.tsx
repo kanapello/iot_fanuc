@@ -167,6 +167,7 @@ export function DowntimeCard({ downtime, review }: { downtime: Overview["downtim
   const none = stops.unexplained;
   const partial = stops.partial;
   const threshold = t.overview.fromLength.replace("{min}", duration(stops.min_duration_s));
+  // by state only when there are both: one state would repeat the row
   const byState = NEED_REASON.filter((s) => (none.by_state[s]?.count ?? 0) > 0);
   const others = Object.entries(unexplained.other_by_state).filter(([, v]) => v >= 60);
   const partly = (partial.count === 1 ? t.overview.partlyOne : t.overview.partly)
@@ -207,7 +208,7 @@ export function DowntimeCard({ downtime, review }: { downtime: Overview["downtim
             {count(none.count, t.words.downtimes)} {threshold} · {duration(none.duration_s)}
           </span>
         </div>
-        {byState.length > 0 && (
+        {byState.length > 1 && (
           <div className="mt-0.5 text-xs text-slate-300">
             {byState.map((s) => `${stateLabel(s)} ${duration(none.by_state[s].duration_s)}`).join(" · ")}
           </div>

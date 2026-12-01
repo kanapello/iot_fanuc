@@ -527,7 +527,7 @@ export function DowntimePage() {
   const minimum = duration((minMinutes ?? episodes.data?.filters.min_minutes ?? 5) * 60);
 
   return (
-    <div className="space-y-4 pb-24 md:pb-4">
+    <div className="space-y-4 pb-36 md:pb-4">
       <div>
         <h1 className="text-xl font-semibold">{t.downtime.title}</h1>
         <p className="text-sm text-slate-400">{t.downtime.hint}</p>
@@ -620,10 +620,10 @@ export function DowntimePage() {
       </QueryState>
       {listed.length > 0 && (
         <div
-          className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-3 border-t border-slate-800 bg-slate-950/95 px-3 py-2 md:sticky md:rounded-xl md:border"
+          className="fixed inset-x-0 bottom-0 z-30 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-slate-800 bg-slate-950/95 px-3 py-2 md:sticky md:flex-nowrap md:rounded-xl md:border"
           data-testid="action-bar"
         >
-          <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
+          <label className="flex min-h-11 cursor-pointer items-center gap-2 whitespace-nowrap text-sm">
             <input
               ref={selectAll}
               type="checkbox"
@@ -633,11 +633,12 @@ export function DowntimePage() {
             />
             {t.downtime.selectAll}
           </label>
-          <span className="tabular text-sm text-slate-400">
+          <span className="tabular whitespace-nowrap text-sm text-slate-400">
             {fill(t.downtime.selected, { n: String(chosen.length) })}
           </span>
+          {/* a phone: the button takes a row of its own, full width, under the thumb */}
           <button
-            className="ml-auto min-h-11 rounded-lg px-4 font-semibold hover:brightness-110 disabled:opacity-50"
+            className="min-h-11 w-full rounded-lg px-4 font-semibold hover:brightness-110 disabled:opacity-50 md:ml-auto md:w-auto"
             style={actionStyle}
             disabled={chosen.length === 0 || siteId === null}
             onClick={() => {
