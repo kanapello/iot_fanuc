@@ -21,6 +21,7 @@ const ICONS: Record<string, string> = {
   overview: "M3 13h8V3H3zM13 21h8v-8h-8zM3 21h8v-6H3zM13 3v8h8V3z",
   machines: "M4 6h16v10H4zM8 20h8M12 16v4",
   production: "M4 20V10M10 20V4M16 20v-7M22 20H2",
+  downtime: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 3",
   alarms: "M12 3 2 20h20zM12 10v4M12 17v.01",
   repairs: "M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z",
   service:
@@ -115,6 +116,7 @@ export function Shell({ children }: { children?: ReactNode }) {
     menu?.analytics && { to: "/", icon: "overview", label: t.nav.overview, end: true },
     menu?.dashboard && { to: "/machines", icon: "machines", label: t.nav.machines, end: true },
     menu?.analytics && { to: "/analytics", icon: "production", label: t.nav.production },
+    menu?.downtime && { to: "/downtime", icon: "downtime", label: t.nav.downtime },
     menu?.alarms && { to: "/alarms", icon: "alarms", label: t.nav.alarms },
     menu?.repairs && { to: "/repairs", icon: "repairs", label: t.nav.repairs },
     menu?.service && { to: "/service", icon: "service", label: t.nav.service },

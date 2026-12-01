@@ -4,6 +4,7 @@ import { api, type Machine, type Overview, type OverviewMetric, type OverviewPer
 import { t } from "../../shared/i18n";
 import { QueryState, SkeletonBlock, SkeletonCards, StaleBadge } from "../../shared/QueryState";
 import { useShellNode } from "../../shared/Shell";
+import { useMe } from "../../shared/session";
 import { useLive, useLiveLost } from "../../shared/useLive";
 import { usePhone } from "../../shared/useMedia";
 import { BelowUsualCard, DowntimeCard, MachinesNowCard, OutputCard, SlowCyclesCard } from "./blocks";
@@ -81,6 +82,7 @@ function PeriodBar({
 
 export function OverviewPage() {
   const { siteId, areaId } = useShellNode();
+  const { data: me } = useMe();
   const [period, setPeriodState] = useState<OverviewPeriod>(readPeriod);
   const [picked, setPicked] = useState<number | null>(null);
   const [chart, setChart] = useState<OverviewMetric | null>(null); // a phone: the chart opened by a tap
@@ -165,7 +167,7 @@ export function OverviewPage() {
               <QueryState query={machines} skeleton={<SkeletonBlock className="h-56 rounded-xl" />}>
                 {(all) => <MachinesNowCard machines={inScope(all)} live={live} onPick={setPicked} />}
               </QueryState>
-              <DowntimeCard downtime={data.downtime} />
+              <DowntimeCard downtime={data.downtime} review={me?.menu.downtime ? `/downtime?period=${period}` : null} />
             </div>
             <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
               <BelowUsualCard data={data} onPick={setPicked} />
