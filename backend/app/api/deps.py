@@ -70,6 +70,12 @@ def as_utc(value: datetime) -> datetime:
     return value if value.tzinfo else value.replace(tzinfo=UTC)
 
 
+async def who(scope: Scope, session: AsyncSession) -> str:
+    """The caller as people know them: full name, else login (or the name of a device token)."""
+    user = await identity.get_user(session, scope.user_id) if scope.user_id is not None else None
+    return str(user["full_name"] or user["login"]) if user else scope.name
+
+
 From = Annotated[datetime, Query(alias="from")]
 To = Annotated[datetime | None, Query(alias="to")]
 

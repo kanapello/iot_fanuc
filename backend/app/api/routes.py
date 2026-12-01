@@ -28,11 +28,13 @@ from app.api.deps import (
     require,
     require_machine,
     time_range,
+    who,
 )
 from app.api.security import LoginGuard, client_ip
 from app.core.access import (
     ANALYTICS_VIEW,
     COLLECTORS_VIEW,
+    DOWNTIME_REVIEW,
     GEOMETRY_VIEW,
     JOURNAL_EDIT,
     NORMS_EDIT,
@@ -108,6 +110,7 @@ async def auth_me(scope: CurrentScope, session: Session) -> dict[str, Any]:
         "menu": {
             "dashboard": bool(scope.machine_ids()),
             "analytics": scope.has(ANALYTICS_VIEW),
+            "downtime": scope.has(DOWNTIME_REVIEW),
             "references": scope.has(REFERENCE_VIEW) or scope.has(NORMS_EDIT),
             "structure": scope.has(STRUCTURE_EDIT),
             "users": scope.has(USERS_MANAGE),
@@ -331,6 +334,7 @@ async def get_overview(
         datetime.now(UTC),
         settings.overview_utilization_drop_pp,
         settings.overview_slow_cycle_pct,
+        settings.downtime_min_minutes * 60,
     )
 
 
@@ -370,13 +374,25 @@ class AnnotationIn(BaseModel):
     operator: str | None = None
 
 
+# the live screen may show the start of the stop a little before a rebuild of the timeline moved it
+CURRENT_DOWNTIME_TOLERANCE = timedelta(minutes=5)
+
+
 @router.post("/annotations", tags=["operator"], status_code=status.HTTP_201_CREATED)
 async def create_annotation(body: AnnotationIn, scope: CurrentScope, session: Session) -> dict[str, int]:
+    """The reason of a stop from the operator screen. Without ``downtime.review`` on the machine (operator,
+    kiosk) only the current stop — the last one, from its start on (ADR 0016); stops before it are given
+    reasons on the page «Простои»."""
     require_machine(scope, body.machine_id, OPERATOR_INPUT)
+    start = as_utc(body.start_ts)
     end = as_utc(body.end_ts) if body.end_ts else None
+    if not scope.can_machine(DOWNTIME_REVIEW, body.machine_id):
+        latest = await timeline.latest_downtime_start(session, body.machine_id)
+        if latest is None or start < latest - CURRENT_DOWNTIME_TOLERANCE:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "only the current stop: earlier ones need downtime.review")
     try:
         new_id = await journal.add_annotation(
-            session, body.machine_id, as_utc(body.start_ts), end, body.reason_id, body.comment, body.operator
+            session, body.machine_id, start, end, body.reason_id, body.comment, body.operator, await who(scope, session)
         )
     except journal.ForeignReasonError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "unknown reason") from exc

@@ -30,6 +30,7 @@ from app.api.deps import (
     require,
     require_machine,
     time_range,
+    who,
 )
 from app.core.access import ANALYTICS_VIEW, REPAIRS_MANAGE, REPAIRS_REQUEST, REPAIRS_VIEW, Scope
 from app.repairs import maintenance, requests
@@ -48,12 +49,6 @@ def _not_future(value: datetime | None, now: datetime, what: str) -> datetime:
     if moment > now + CLOCK_SKEW:
         raise _bad_input(f"{what} is in the future")
     return min(moment, now)
-
-
-async def _who(scope: Scope, session: Session) -> str:
-    """The caller as people know them: full name, else login (or the name of a device token)."""
-    user = await identity.get_user(session, scope.user_id) if scope.user_id is not None else None
-    return str(user["full_name"] or user["login"]) if user else scope.name
 
 
 async def _with_machines(session: Session, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -167,7 +162,7 @@ async def open_request(body: RequestIn, scope: CurrentScope, session: Session) -
     try:
         async with session.begin_nested():
             request_id = await requests.create(
-                session, body.machine_id, description, failure_ts, alarm, scope.user_id, await _who(scope, session)
+                session, body.machine_id, description, failure_ts, alarm, scope.user_id, await who(scope, session)
             )
     except IntegrityError as exc:  # the same alarm, at the same moment, from someone else
         raise HTTPException(status.HTTP_409_CONFLICT, "a request for this alarm already exists") from exc
@@ -220,7 +215,7 @@ async def change_status(request_id: int, body: StatusIn, scope: CurrentScope, se
             body.work_done,
             body.comment,
             scope.user_id,
-            await _who(scope, session),
+            await who(scope, session),
         )
     except requests.RequestConflict as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
@@ -239,7 +234,7 @@ async def void_request(request_id: int, body: VoidBody, scope: CurrentScope, ses
     if request["status"] != "new" and not scope.can_machine(REPAIRS_MANAGE, request["machine_id"]):
         raise FORBIDDEN
     try:
-        await requests.void(session, request, body.reason, scope.user_id, await _who(scope, session))
+        await requests.void(session, request, body.reason, scope.user_id, await who(scope, session))
     except requests.RequestConflict as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
     return {"id": request_id}
@@ -320,7 +315,7 @@ async def add_record(plan_id: int, body: RecordIn, scope: CurrentScope, session:
     """The work of the plan is done: running hours count again from this moment."""
     await _plan(scope, session, plan_id, REPAIRS_MANAGE)
     performed_at = _not_future(body.performed_at, datetime.now(UTC), "the work")
-    engineer = body.engineer.strip() or await _who(scope, session)
+    engineer = body.engineer.strip() or await who(scope, session)
     return {"id": await maintenance.add_record(session, plan_id, performed_at, engineer, body.comment, scope.user_id)}
 
 
