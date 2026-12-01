@@ -22,6 +22,7 @@ from app.timeline.builder import (
     part_events,
 )
 from app.timeline.cycles import build_cycles
+from app.timeline.episodes import REASON_STATES, Episode, Part, group_episodes
 
 _SAMPLE_COLUMNS = "ts, connected, mode, run, alarm, emergency, program, part_count"
 
@@ -444,31 +445,100 @@ async def get_part_events(
     return [dict(r._mapping) for r in rows]
 
 
+async def _last_intervals(session: AsyncSession, machine_id: int, count: int) -> list[Any]:
+    """The last ``count`` intervals of a machine, oldest first."""
+    rows = await session.execute(
+        text(
+            "SELECT state, start_ts, end_ts, program FROM state_intervals "
+            "WHERE machine_id = :m ORDER BY start_ts DESC LIMIT :n"
+        ),
+        {"m": machine_id, "n": count},
+    )
+    return list(reversed(rows.all()))
+
+
+# enough to hold the last episode: IDLE + STOP, and a repeated interval of one state at a rebuilt border
+_EPISODE_TAIL = 4
+
+
 async def current_state(session: AsyncSession, machine_id: int) -> dict[str, Any] | None:
-    """Open interval plus the start of the whole non-running stretch it belongs to."""
-    rows = (
-        await session.execute(
-            text(
-                "SELECT state, start_ts, end_ts, program FROM state_intervals "
-                "WHERE machine_id = :m ORDER BY start_ts DESC LIMIT 2"
-            ),
-            {"m": machine_id},
-        )
-    ).all()
+    """Open interval plus the start of the whole downtime episode it belongs to (timeline/episodes.py)."""
+    rows = await _last_intervals(session, machine_id, _EPISODE_TAIL)
     if not rows:
         return None
-    current = rows[0]
+    current = rows[-1]
     downtime_since = None
-    if current.state != "RUN":
-        downtime_since = current.start_ts
-        if current.state == STOP and len(rows) > 1 and rows[1].state == IDLE and rows[1].end_ts == current.start_ts:
-            downtime_since = rows[1].start_ts
+    if current.state != RUN:
+        episodes = group_episodes(machine_id, [(r.state, r.start_ts, r.end_ts) for r in rows])
+        downtime_since = episodes[-1].start
     return {
         "state": current.state,
         "since": current.start_ts,
         "program": current.program,
         "downtime_since": downtime_since,
     }
+
+
+async def latest_downtime_start(session: AsyncSession, machine_id: int) -> datetime | None:
+    """Start of the machine's last downtime episode: the current one, or the one that ended when it ran again."""
+    rows = await _last_intervals(session, machine_id, _EPISODE_TAIL + 1)
+    episodes = group_episodes(machine_id, [(r.state, r.start_ts, r.end_ts) for r in rows])
+    return episodes[-1].start if episodes else None
+
+
+# A STOP begins at most idle_to_stop_s after its IDLE: an episode that starts before the end of a period
+# but whose STOP part begins after it is still read.
+_EPISODE_LOOKAHEAD = timedelta(hours=1)
+
+
+async def downtime_episodes(
+    session: AsyncSession,
+    machine_ids: Collection[int],
+    start: datetime,
+    end: datetime,
+    now: datetime,
+    states: Collection[str] = REASON_STATES,
+) -> list[Episode]:
+    """Downtime episodes of ``states`` (by default the stops that need a reason) overlapping [start, end).
+
+    Reads only the intervals of those states and, for every STOP, the interval right before it (the IDLE it
+    grew from); the grouping is that of :func:`app.timeline.episodes.group_episodes`. An open episode lasts
+    until ``now``. Sorted by machine, then start.
+    """
+    if not machine_ids or not states:
+        return []
+    rows = await session.execute(
+        text(
+            "WITH hit AS (SELECT machine_id, state, start_ts, end_ts FROM state_intervals "
+            "WHERE machine_id = ANY(:ids) AND state = ANY(:states) AND start_ts < :ahead "
+            "AND COALESCE(end_ts, :now) > :start) "
+            "SELECT machine_id, state, start_ts, end_ts FROM hit "
+            "UNION "
+            "SELECT p.machine_id, p.state, p.start_ts, p.end_ts FROM hit "
+            "CROSS JOIN LATERAL (SELECT machine_id, state, start_ts, end_ts FROM state_intervals i "
+            "WHERE i.machine_id = hit.machine_id AND i.start_ts < hit.start_ts ORDER BY i.start_ts DESC LIMIT 1) p "
+            "WHERE hit.state = :stop AND p.state = :idle "
+            "ORDER BY machine_id, start_ts"
+        ),
+        {
+            "ids": list(machine_ids),
+            "states": list(states),
+            "start": start,
+            "ahead": end + _EPISODE_LOOKAHEAD,
+            "now": now,
+            "stop": STOP,
+            "idle": IDLE,
+        },
+    )
+    by_machine: dict[int, list[Part]] = {}
+    for r in rows:
+        by_machine.setdefault(r.machine_id, []).append((r.state, r.start_ts, r.end_ts))
+    found = []
+    for machine_id, parts in by_machine.items():
+        for episode in group_episodes(machine_id, parts):
+            if episode.state in states and episode.start < end and (episode.end or now) > start:
+                found.append(episode)
+    return found
 
 
 async def latest_sample(session: AsyncSession, machine_id: int) -> dict[str, Any] | None:
