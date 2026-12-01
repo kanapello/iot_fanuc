@@ -5,11 +5,11 @@ import { api, type Live, type Machine } from "../../api/client";
 import { percent } from "../../shared/format";
 import { t } from "../../shared/i18n";
 import { PartsVsPlan } from "../../shared/PartsVsPlan";
-import { useShellNode } from "../../shared/Shell";
+import { EmptyState, ErrorState, SkeletonCards, timeOfDay } from "../../shared/QueryState";
 import { StateDuration } from "../../shared/StateDuration";
 import { NodePicker, useMe, useNodeSelection } from "../../shared/session";
 import { stateLabel, stateStyle } from "../../shared/states";
-import { useLive, useNow } from "../../shared/useLive";
+import { useLive, useLiveLost, useNow } from "../../shared/useLive";
 import { chooseLayout, GAP, PADDING, TILE } from "./layout";
 
 /** The reason of a stop, or that it is missing; other states show a reason only when there is one. */
@@ -98,7 +98,7 @@ function useViewport(): { width: number; height: number } {
   return size;
 }
 
-function Board({
+export function Board({
   siteId,
   areaId,
   header,
@@ -110,8 +110,11 @@ function Board({
   /** The TV: everything on one screen — compact tiles when the normal ones do not fit. */
   fit?: boolean;
 }) {
-  const { data: machines } = useQuery({ queryKey: ["machines"], queryFn: () => api<Machine[]>("/machines") });
-  const { machines: live, connected } = useLive();
+  const machinesQuery = useQuery({ queryKey: ["machines"], queryFn: () => api<Machine[]>("/machines") });
+  const machines = machinesQuery.data;
+  const { machines: live, connected, updatedAt } = useLive();
+  // two reconnect intervals (2 s each) without live data: what the TV shows is stale
+  const lost = useLiveLost(connected, 4000);
   const now = useNow();
   const viewport = useViewport();
 
@@ -137,14 +140,34 @@ function Board({
 
   return (
     <>
-      {!connected && (
-        <div className="mb-4 rounded-lg bg-amber-500 px-4 py-2 text-lg font-semibold text-black">
+      {lost && (
+        <output
+          className="mb-4 block rounded-lg bg-amber-500 px-4 py-2 text-lg font-semibold text-slate-950"
+          data-testid="live-lost"
+        >
           {t.common.connectionLost}
-        </div>
+          {updatedAt > 0 && ` · ${t.load.stale}, ${t.load.updated} ${timeOfDay(updatedAt)}`}
+        </output>
       )}
       {header}
-      {!machines && <p className="text-2xl text-slate-400">{t.common.loading}</p>}
-      {machines && !visible.length && <p className="text-2xl text-slate-400">{t.common.noData}</p>}
+      {!machines &&
+        (machinesQuery.isError ? (
+          <ErrorState
+            large
+            error={machinesQuery.error}
+            onRetry={() => machinesQuery.refetch()}
+            retrying={machinesQuery.isFetching}
+          />
+        ) : (
+          <SkeletonCards
+            count={6}
+            className="h-[18.5rem]"
+            grid="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3"
+          />
+        ))}
+      {machines && !visible.length && (
+        <EmptyState large title={t.dashboard.noMachines} hint={t.dashboard.noMachinesHint} />
+      )}
       {groups.map(([key, { site, area }]) => (
         <section key={key} style={{ marginBottom: `${GAP}rem` }}>
           <h2 className="mb-3 text-2xl font-semibold text-slate-300">{manySites ? `${site} · ${area}` : area}</h2>
@@ -205,10 +228,4 @@ export function DashboardPage() {
       />
     </div>
   );
-}
-
-/** "Machines" inside the application frame: the same tiles, site and area from the top of the screen. */
-export function MachinesPage() {
-  const { siteId, areaId } = useShellNode();
-  return <Board siteId={siteId} areaId={areaId} />;
 }

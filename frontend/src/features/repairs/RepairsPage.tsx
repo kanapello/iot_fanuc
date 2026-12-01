@@ -1,5 +1,6 @@
 import { useSearchParams } from "react-router-dom";
 import { t } from "../../shared/i18n";
+import { Skeleton } from "../../shared/QueryState";
 import { useMe } from "../../shared/session";
 import { MaintenancePanel } from "./MaintenancePanel";
 import { RequestsPanel } from "./RequestsPanel";
@@ -9,7 +10,7 @@ export function RepairsPage() {
   const { data: me } = useMe();
   const [params] = useSearchParams();
   const focus = Number(params.get("request")) || null;
-  if (!me) return <p className="text-slate-400">{t.common.loading}</p>;
+  if (!me) return <Skeleton rows={4} />;
   if (!me.menu.repairs) return <p className="text-slate-400">{t.common.noAccess}</p>;
   return (
     <div className="space-y-6">

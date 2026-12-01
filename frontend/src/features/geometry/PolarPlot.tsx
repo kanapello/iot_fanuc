@@ -1,11 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import type { EChartsOption } from "echarts";
+import { LegendComponent, PolarComponent } from "echarts/components";
 import { useMemo } from "react";
 import { api } from "../../api/client";
-import { Chart } from "../../shared/Chart";
+import { Chart, registerCharts } from "../../shared/Chart";
 import { fixed, unit } from "../../shared/format";
 import { t } from "../../shared/i18n";
 import { directionLabel } from "./common";
+
+// charts this page draws besides lines (shared/Chart.tsx)
+registerCharts([PolarComponent, LegendComponent]);
 
 interface Trace {
   direction: string;

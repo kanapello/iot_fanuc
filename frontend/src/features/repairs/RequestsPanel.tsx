@@ -3,6 +3,7 @@ import { useState } from "react";
 import { api, type Machine, type Me, query, type RepairRequest } from "../../api/client";
 import { duration } from "../../shared/format";
 import { t } from "../../shared/i18n";
+import { QueryState, Skeleton } from "../../shared/QueryState";
 import { button, formatMoment, input, localInputNow, machinePlace, primary, RequestStatusChip } from "./common";
 
 const refreshRequests = (client: ReturnType<typeof useQueryClient>) =>
@@ -189,11 +190,17 @@ function RequestActions({ request, me }: { request: RepairRequest; me: Me }) {
 }
 
 function RequestDetail({ id, me }: { id: number; me: Me }) {
-  const { data: request } = useQuery({
+  const detail = useQuery({
     queryKey: ["repair-request", id],
     queryFn: () => api<RepairRequest>(`/repair-requests/${id}`),
   });
-  if (!request) return <p className="text-sm text-slate-400">{t.common.loading}</p>;
+  const request = detail.data;
+  if (!request)
+    return (
+      <QueryState query={detail} skeleton={<Skeleton rows={3} />}>
+        {() => null}
+      </QueryState>
+    );
   return (
     <div className="space-y-3">
       <div className="grid gap-x-6 gap-y-1 text-sm md:grid-cols-2">
@@ -281,35 +288,41 @@ export function RequestsPanel({ me, focus }: { me: Me; focus: number | null }) {
         )}
       </div>
       {creating && <NewRequestForm onClose={() => setCreating(false)} />}
-      {requests.isLoading && <p className="text-slate-400">{t.common.loading}</p>}
-      {requests.data?.length === 0 && <p className="text-slate-400">{t.repairs.none}</p>}
-      {Boolean(requests.data?.length) && (
-        <table className="w-full text-sm">
-          <thead className="text-left text-slate-400">
-            <tr>
-              <th className="px-2 py-1">{t.repairs.number}</th>
-              <th className="px-2 py-1">{t.repairs.machine}</th>
-              <th className="px-2 py-1">{t.repairs.description}</th>
-              <th className="px-2 py-1">{t.repairs.status}</th>
-              <th className="px-2 py-1">{t.repairs.failure}</th>
-              <th className="px-2 py-1">{t.repairs.executor}</th>
-              <th className="px-2 py-1">{t.repairs.reaction}</th>
-              <th className="px-2 py-1">{t.repairs.restoration}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {(requests.data ?? []).map((r) => (
-              <RequestRow
-                key={r.id}
-                request={r}
-                me={me}
-                expanded={expanded === r.id}
-                onToggle={() => setExpanded(expanded === r.id ? null : r.id)}
-              />
-            ))}
-          </tbody>
-        </table>
-      )}
+      <QueryState
+        query={requests}
+        skeleton={<Skeleton rows={4} />}
+        intervalMs={30_000}
+        isEmpty={(rows) => rows.length === 0}
+        empty={{ title: t.repairs.none, hint: openOnly ? t.repairs.noneOpenHint : t.repairs.noneHint }}
+      >
+        {(rows) => (
+          <table className="w-full text-sm">
+            <thead className="text-left text-slate-400">
+              <tr>
+                <th className="px-2 py-1">{t.repairs.number}</th>
+                <th className="px-2 py-1">{t.repairs.machine}</th>
+                <th className="px-2 py-1">{t.repairs.description}</th>
+                <th className="px-2 py-1">{t.repairs.status}</th>
+                <th className="px-2 py-1">{t.repairs.failure}</th>
+                <th className="px-2 py-1">{t.repairs.executor}</th>
+                <th className="px-2 py-1">{t.repairs.reaction}</th>
+                <th className="px-2 py-1">{t.repairs.restoration}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <RequestRow
+                  key={r.id}
+                  request={r}
+                  me={me}
+                  expanded={expanded === r.id}
+                  onToggle={() => setExpanded(expanded === r.id ? null : r.id)}
+                />
+              ))}
+            </tbody>
+          </table>
+        )}
+      </QueryState>
     </section>
   );
 }

@@ -1,15 +1,21 @@
 import { useQuery } from "@tanstack/react-query";
 import type { EChartsOption } from "echarts";
+import { BarChart, CustomChart } from "echarts/charts";
+import { DataZoomInsideComponent, DataZoomSliderComponent, LegendComponent } from "echarts/components";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, type Interval, type Machine, type OeeRow, type ParetoRow, query, type Shift } from "../../api/client";
-import { Chart } from "../../shared/Chart";
+import { Chart, registerCharts } from "../../shared/Chart";
 import { duration, number, percent, percentValue } from "../../shared/format";
 import { t } from "../../shared/i18n";
+import { QueryState, Skeleton, SkeletonBlock } from "../../shared/QueryState";
 import { useShellNode } from "../../shared/Shell";
 import { useMe } from "../../shared/session";
 import { formatTime, STATE_COLORS, STATE_ORDER, stateColor, stateLabel } from "../../shared/states";
 import { CyclesCard } from "./CyclesCard";
+
+// charts this page draws besides lines (shared/Chart.tsx)
+registerCharts([BarChart, CustomChart, LegendComponent, DataZoomInsideComponent, DataZoomSliderComponent]);
 
 type Preset = "currentShift" | "previousShift" | "today" | "yesterday";
 const PRESETS: Preset[] = ["currentShift", "previousShift", "today", "yesterday"];
@@ -45,11 +51,12 @@ export function AnalyticsPage() {
   const anchor = useMemo(() => new Date(Date.now() - 48 * 3600 * 1000).toISOString(), []);
 
   const { data: machines } = useQuery({ queryKey: ["machines"], queryFn: () => api<Machine[]>("/machines") });
-  const { data: shifts } = useQuery({
+  const shiftsQuery = useQuery({
     queryKey: ["shifts", siteId],
     queryFn: () => api<Shift[]>(`/shifts${query({ from: anchor, site_id: siteId })}`),
     enabled: siteId !== null,
   });
+  const shifts = shiftsQuery.data;
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const range = useMemo(() => resolveRange(preset, shifts), [preset, shifts]);
@@ -223,18 +230,33 @@ export function AnalyticsPage() {
         )}
       </div>
 
-      {!range && <p className="text-slate-400">{shifts ? t.common.noData : t.common.loading}</p>}
+      {!range && (
+        <QueryState
+          query={shiftsQuery}
+          skeleton={<Skeleton rows={1} />}
+          isEmpty={() => true}
+          empty={{ title: t.analytics.noShift, hint: t.analytics.noShiftHint }}
+        >
+          {() => null}
+        </QueryState>
+      )}
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <Card title={t.analytics.oeeByMachine}>
-          <Chart option={oeeOption} height={300} />
+          <QueryState query={oee} skeleton={<SkeletonBlock className="h-[300px]" />} intervalMs={refetchInterval}>
+            {() => <Chart option={oeeOption} height={300} />}
+          </QueryState>
         </Card>
         <Card title={t.analytics.pareto}>
-          {paretoRows.length ? (
-            <Chart option={paretoOption} height={300} />
-          ) : (
-            <p className="text-slate-400">{t.common.noData}</p>
-          )}
+          <QueryState
+            query={pareto}
+            skeleton={<SkeletonBlock className="h-[300px]" />}
+            intervalMs={refetchInterval}
+            isEmpty={() => !paretoRows.length}
+            empty={{ title: t.analytics.noDowntime }}
+          >
+            {() => <Chart option={paretoOption} height={300} />}
+          </QueryState>
         </Card>
       </div>
 
@@ -247,61 +269,73 @@ export function AnalyticsPage() {
             </span>
           ))}
         </div>
-        <Chart option={ganttOption} height={90 + shown.length * 44} />
+        <QueryState
+          query={timeline}
+          skeleton={<SkeletonBlock className="h-40" />}
+          intervalMs={refetchInterval}
+          isEmpty={() => !shown.length}
+          empty={{ title: t.analytics.noMachines, hint: t.overview.chooseSite }}
+        >
+          {() => <Chart option={ganttOption} height={90 + shown.length * 44} />}
+        </QueryState>
       </Card>
 
       <CyclesCard siteId={siteId} areaId={areaId} />
 
       <Card title={t.analytics.oeeByMachine}>
-        <table className="w-full text-sm">
-          <thead className="text-left text-slate-400">
-            <tr>
-              {[
-                t.analytics.machine,
-                t.analytics.planned,
-                t.analytics.run,
-                t.analytics.parts,
-                t.analytics.scrap,
-                t.analytics.availability,
-                t.analytics.performance,
-                t.analytics.quality,
-                t.analytics.oee,
-              ].map((h) => (
-                <th key={h} className="px-2 py-1 font-medium">
-                  {h}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {shown.map((m) => {
-              const row = oee.data?.find((r) => r.machine_id === m.id);
-              return (
-                <tr key={m.id} className="tabular border-t border-slate-800">
-                  <td className="px-2 py-1">
-                    {me?.menu.service ? (
-                      <Link className="text-sky-400 hover:underline" to={`/machines/${m.id}`}>
-                        {m.name}
-                      </Link>
-                    ) : (
-                      m.name
-                    )}
-                  </td>
-                  <td className="px-2 py-1">{duration(row?.planned_time_s)}</td>
-                  <td className="px-2 py-1">{duration(row?.run_time_s)}</td>
-                  <td className="px-2 py-1">{number(row?.total_parts)}</td>
-                  <td className="px-2 py-1">{number(row?.scrap_parts)}</td>
-                  <td className="px-2 py-1">{percent(row?.availability, 1)}</td>
-                  <td className="px-2 py-1">
-                    {row?.no_standard ? t.analytics.noStandard : percent(row?.performance, 1)}
-                  </td>
-                  <td className="px-2 py-1">{percent(row?.quality, 1)}</td>
-                  <td className="px-2 py-1 font-semibold">{percent(row?.oee, 1)}</td>
+        <QueryState query={oee} skeleton={<Skeleton rows={4} />}>
+          {() => (
+            <table className="w-full text-sm">
+              <thead className="text-left text-slate-400">
+                <tr>
+                  {[
+                    t.analytics.machine,
+                    t.analytics.planned,
+                    t.analytics.run,
+                    t.analytics.parts,
+                    t.analytics.scrap,
+                    t.analytics.availability,
+                    t.analytics.performance,
+                    t.analytics.quality,
+                    t.analytics.oee,
+                  ].map((h) => (
+                    <th key={h} className="px-2 py-1 font-medium">
+                      {h}
+                    </th>
+                  ))}
                 </tr>
-              );
-            })}
-          </tbody>
-        </table>
+              </thead>
+              <tbody>
+                {shown.map((m) => {
+                  const row = oee.data?.find((r) => r.machine_id === m.id);
+                  return (
+                    <tr key={m.id} className="tabular border-t border-slate-800">
+                      <td className="px-2 py-1">
+                        {me?.menu.service ? (
+                          <Link className="text-sky-400 hover:underline" to={`/machines/${m.id}`}>
+                            {m.name}
+                          </Link>
+                        ) : (
+                          m.name
+                        )}
+                      </td>
+                      <td className="px-2 py-1">{duration(row?.planned_time_s)}</td>
+                      <td className="px-2 py-1">{duration(row?.run_time_s)}</td>
+                      <td className="px-2 py-1">{number(row?.total_parts)}</td>
+                      <td className="px-2 py-1">{number(row?.scrap_parts)}</td>
+                      <td className="px-2 py-1">{percent(row?.availability, 1)}</td>
+                      <td className="px-2 py-1">
+                        {row?.no_standard ? t.analytics.noStandard : percent(row?.performance, 1)}
+                      </td>
+                      <td className="px-2 py-1">{percent(row?.quality, 1)}</td>
+                      <td className="px-2 py-1 font-semibold">{percent(row?.oee, 1)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </QueryState>
       </Card>
     </div>
   );

@@ -1,10 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import type { EChartsOption } from "echarts";
+import { MarkLineComponent } from "echarts/components";
 import { useMemo, useState } from "react";
 import { api, type Catalog, query, type Trend, type TrendGroup } from "../../api/client";
-import { Chart } from "../../shared/Chart";
+import { Chart, registerCharts } from "../../shared/Chart";
 import { t } from "../../shared/i18n";
 import { formatNumber, keysOf, resultLabel } from "./common";
+
+// charts this page draws besides lines (shared/Chart.tsx)
+registerCharts([MarkLineComponent]);
 
 const select = "rounded border border-slate-700 bg-slate-800 px-2 py-1 text-sm";
 const EVENT_COLORS: Record<string, string> = { collision: "#a855f7", repair: "#22c55e" };

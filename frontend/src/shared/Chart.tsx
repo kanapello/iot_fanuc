@@ -1,6 +1,19 @@
-import * as echarts from "echarts";
+import type { EChartsOption } from "echarts";
+import { LineChart } from "echarts/charts";
+import { GridComponent, TooltipComponent } from "echarts/components";
+import * as echarts from "echarts/core";
+import { CanvasRenderer } from "echarts/renderers";
 import { useEffect, useRef } from "react";
 import { number } from "./format";
+
+// ECharts is tree-shaken: here what every chart needs (lines on a grid with a tooltip, the canvas). A page that
+// draws more registers it in its own module with registerCharts (bars, the custom series of the timeline, polar
+// coordinates, a legend, mark lines, zoom), so the overview does not download what only analytics draws.
+// A kind of chart or component nobody registered makes ECharts say so in the console.
+echarts.use([LineChart, GridComponent, TooltipComponent, CanvasRenderer]);
+
+/** Registers more kinds of charts and components: called once at the top of the module of a page that draws them. */
+export const registerCharts = echarts.use;
 
 type Axis = { type?: string; axisLabel?: { formatter?: unknown } & Record<string, unknown> } & Record<string, unknown>;
 
@@ -17,12 +30,12 @@ function russianAxes(axes: unknown): unknown {
 }
 
 /** Every chart writes numbers through shared/format.ts: axes and tooltips that have no formatter get one. */
-export function russianNumbers(option: echarts.EChartsOption): echarts.EChartsOption {
+export function russianNumbers(option: EChartsOption): EChartsOption {
   const tooltip = option.tooltip as Record<string, unknown> | undefined;
   return {
     ...option,
-    xAxis: russianAxes(option.xAxis) as echarts.EChartsOption["xAxis"],
-    yAxis: russianAxes(option.yAxis) as echarts.EChartsOption["yAxis"],
+    xAxis: russianAxes(option.xAxis) as EChartsOption["xAxis"],
+    yAxis: russianAxes(option.yAxis) as EChartsOption["yAxis"],
     tooltip:
       tooltip && !Array.isArray(tooltip) && !tooltip.valueFormatter && !tooltip.formatter
         ? { ...tooltip, valueFormatter: (v: unknown) => (typeof v === "number" ? number(v, 2) : String(v ?? "—")) }
@@ -31,7 +44,7 @@ export function russianNumbers(option: echarts.EChartsOption): echarts.EChartsOp
 }
 
 /** Minimal ECharts wrapper: re-applies the option and follows container size. */
-export function Chart({ option, height = 320 }: { option: echarts.EChartsOption; height?: number }) {
+export function Chart({ option, height = 320 }: { option: EChartsOption; height?: number }) {
   const ref = useRef<HTMLDivElement>(null);
   const chart = useRef<echarts.ECharts>();
 
