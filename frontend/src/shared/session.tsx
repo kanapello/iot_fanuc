@@ -56,7 +56,52 @@ export function useNodeSelection(sites: SiteNode[] | undefined, options: { requi
     site,
     setSite: (siteId: number | null) => setSelection({ siteId, areaId: null }),
     setArea: (areaId: number | null) => setSelection((current) => ({ siteId: site?.id ?? current.siteId, areaId })),
+    /** Site and area at once (one select of a phone). */
+    setNode: (siteId: number | null, areaId: number | null) => setSelection({ siteId, areaId }),
   };
+}
+
+/**
+ * Site and area as one select, for a narrow screen: every site with its areas under it. Shown only when there is
+ * more than one choice.
+ */
+export function NodeSelect({
+  sites,
+  selection,
+  allowAllSites = true,
+}: {
+  sites: SiteNode[];
+  selection: ReturnType<typeof useNodeSelection>;
+  allowAllSites?: boolean;
+}) {
+  const choices = sites.length + sites.reduce((n, s) => n + (s.areas.length > 1 ? s.areas.length : 0), 0);
+  if (choices < 2) return null;
+  return (
+    <select
+      className="min-w-0 max-w-full flex-1 truncate rounded border border-slate-700 bg-slate-800 px-3 py-2 text-sm"
+      aria-label={t.common.siteAndArea}
+      value={`${selection.siteId ?? ""}:${selection.areaId ?? ""}`}
+      onChange={(e) => {
+        const [site, area] = e.target.value.split(":");
+        selection.setNode(site ? Number(site) : null, area ? Number(area) : null);
+      }}
+    >
+      {allowAllSites && <option value=":">{t.common.allSites}</option>}
+      {sites.map((s) => (
+        <optgroup key={s.id} label={s.name}>
+          <option value={`${s.id}:`}>
+            {s.areas.length > 1 ? `${s.name} · ${t.common.allAreas.toLowerCase()}` : s.name}
+          </option>
+          {s.areas.length > 1 &&
+            s.areas.map((a) => (
+              <option key={a.id} value={`${s.id}:${a.id}`}>
+                {s.name} · {a.name}
+              </option>
+            ))}
+        </optgroup>
+      ))}
+    </select>
+  );
 }
 
 /** Site and area pickers; shown only when the user has more than one choice. */
