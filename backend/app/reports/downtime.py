@@ -18,18 +18,21 @@ borders after a rebuild of the timeline, not a missing (or given) reason.
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Sequence
-from datetime import datetime
+from collections.abc import Collection, Sequence
+from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.admin import journal
 from app.timeline import service as timeline
+from app.timeline.builder import ALARM, IDLE, OFFLINE, SETUP, STOP
 from app.timeline.episodes import REASON_STATES, Episode
 
 ROW_LIMIT = 500  # the page shows the newest; the summary always counts all
 TOLERANCE_S = 30.0
+# a segment of a timeline tapped: any state but RUN is an episode (a pause and setup too), by the same grouping
+NOT_RUNNING = (IDLE, STOP, ALARM, SETUP, OFFLINE)
 
 
 def _union(spans: list[tuple[datetime, datetime]]) -> list[tuple[datetime, datetime]]:
@@ -155,11 +158,17 @@ def unexplained_in(
 
 
 async def describe(
-    session: AsyncSession, machines: Sequence[dict[str, Any]], start: datetime, end: datetime, now: datetime
+    session: AsyncSession,
+    machines: Sequence[dict[str, Any]],
+    start: datetime,
+    end: datetime,
+    now: datetime,
+    states: Collection[str] = REASON_STATES,
 ) -> list[dict[str, Any]]:
-    """Every stop that needs a reason overlapping [start, end), with its reasons; oldest first."""
+    """Every stop that needs a reason (or, with ``states``, every episode of those states) overlapping
+    [start, end), with its reasons; oldest first."""
     by_id = {m["id"]: m for m in machines}
-    episodes = await timeline.downtime_episodes(session, list(by_id), start, end, now)
+    episodes = await timeline.downtime_episodes(session, list(by_id), start, end, now, states)
     if not episodes:
         return []
     lo = min(e.start for e in episodes)
@@ -174,6 +183,30 @@ async def describe(
 
 def public(row: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in row.items() if not k.startswith("_")}
+
+
+async def episode_at(
+    session: AsyncSession, machine: dict[str, Any], at: datetime, now: datetime
+) -> dict[str, Any] | None:
+    """The episode a tapped moment of a timeline belongs to (any state but RUN), with its reasons: the card of
+    a segment. None when the machine was running then, or nothing is known of that moment."""
+    rows = await describe(session, [machine], at, at + timedelta(microseconds=1), now, NOT_RUNNING)
+    found = [r for r in rows if r["start_ts"] <= at and (r["end_ts"] is None or at < r["end_ts"])]
+    return public(found[0]) if found else None
+
+
+def by_machine(rows: Sequence[dict[str, Any]], min_duration_s: float) -> dict[int, dict[str, Any]]:
+    """The stops of each machine still missing a reason (at least ``min_duration_s``): the side panel of the
+    overview links them to the page «Простои» filtered by the machine."""
+    result: dict[int, dict[str, Any]] = {}
+    for machine_id in {r["machine_id"] for r in rows}:
+        summary = summarize([r for r in rows if r["machine_id"] == machine_id], min_duration_s)
+        result[machine_id] = {
+            "count": summary["unexplained"]["count"],
+            "duration_s": summary["unexplained"]["duration_s"],
+            "partial_count": summary["partial"]["count"],
+        }
+    return result
 
 
 async def review(

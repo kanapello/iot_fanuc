@@ -642,6 +642,8 @@ export interface OverviewMachine {
   parts: Compared;
   downtime_s: Compared;
   alarms: Compared;
+  // its stops of the period still missing a reason, as the page «Простои» counts them
+  stops_without_reason: { count: number; duration_s: number; partial_count: number };
 }
 
 export interface Overview {

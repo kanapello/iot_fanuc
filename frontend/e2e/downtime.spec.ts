@@ -61,9 +61,16 @@ test("two stops get a reason: the Pareto and the overview «Без причин�
   const picked = closedWithout(before).slice(0, 2);
   expect(picked, "the history of the stack has stops without a reason").toHaveLength(2);
   const hours = picked.reduce((sum, e) => sum + e.duration_s, 0);
-  // a closed window: the stops chosen lie inside it and nothing in it changes while the test runs
-  const window = `from=${encodeURIComponent(before.from)}&to=${encodeURIComponent(before.now)}&site_id=${site}`;
-  const paretoBefore = withoutReason(await apiGet(`/reports/pareto?${window}`, token));
+  // the Pareto of the spans of the chosen stops only: other tests give and take reasons elsewhere meanwhile
+  const pareto = async () => {
+    let total = 0;
+    for (const e of picked) {
+      const span = `from=${encodeURIComponent(e.start_ts)}&to=${encodeURIComponent(e.end_ts ?? "")}`;
+      total += withoutReason(await apiGet(`/reports/pareto?${span}&machine_id=${e.machine_id}`, token));
+    }
+    return total;
+  };
+  const paretoBefore = await pareto();
   const overview = `/overview?period=7d&site_id=${site}`;
   const started = Date.now();
   const overviewBefore = (await apiGet<{ downtime: { unexplained: { episodes: Summary } } }>(overview, token)).downtime
@@ -80,10 +87,10 @@ test("two stops get a reason: the Pareto and the overview «Без причин�
   const row = page.getByTestId("without-reason");
   await expect(row).toContainText(/от 5\sмин/);
   await page.getByRole("button", { name: "7 дней" }).click();
-  const link = row.getByRole("link", { name: /Разметить/ });
-  await expect(link).toHaveAttribute("href", "/downtime?period=7d");
+  const link = row.getByRole("link", { name: /Разметить \d+\sпросто/ });
+  await expect(link).toHaveAttribute("href", `/downtime?period=7d&site=${site}&missing=1`);
   await link.click();
-  await expect(page).toHaveURL(/\/downtime\?period=7d/);
+  await expect(page).toHaveURL(/\/downtime\?period=7d&site=\d+&missing=1/);
   await expect(page.getByRole("heading", { name: "Простои" })).toBeVisible();
   await expect(page.getByTestId("downtime-counter")).toContainText("Не размечено:");
   await expect(page.getByTestId("downtime-counter")).toContainText(/простои от 5\sмин/);
@@ -103,8 +110,8 @@ test("two stops get a reason: the Pareto and the overview «Без причин�
   await expect(dialog).toHaveCount(0);
   for (const e of picked) await expect(page.locator(`[data-key="${keyOf(e)}"]`)).toHaveCount(0); // only those missing
 
-  // the Pareto of the closed window: exactly their hours less without a reason
-  const paretoAfter = withoutReason(await apiGet(`/reports/pareto?${window}`, token));
+  // the Pareto: exactly their hours less without a reason
+  const paretoAfter = await pareto();
   expect(paretoBefore - paretoAfter).toBeCloseTo(hours, 0);
   // the overview: two stops fewer and their hours less (stops going on grow while the test runs; new ones
   // could appear)

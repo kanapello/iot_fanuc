@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   api,
@@ -10,13 +10,16 @@ import {
   type ParetoRow,
   query,
 } from "../../api/client";
+import { EpisodePopup } from "../../shared/EpisodePopup";
 import { duration, number, percent } from "../../shared/format";
-import { t } from "../../shared/i18n";
+import { fill, t } from "../../shared/i18n";
 import { QueryState, SkeletonBlock } from "../../shared/QueryState";
 import { Icon } from "../../shared/Shell";
+import { useMe } from "../../shared/session";
 import { STATE_COLORS, stateLabel, stateStyle } from "../../shared/states";
+import { ReviewLink, reviewPath } from "./blocks";
 import { ChangePp } from "./ChangePp";
-import { edgeLabels, periodLabel } from "./period";
+import { clockTime, edgeLabels, periodLabel } from "./period";
 
 function Metric({ label, value, change }: { label: string; value: string; change: React.ReactNode }) {
   return (
@@ -77,6 +80,7 @@ export function MachinePanel({
     queryFn: () => api<ParetoRow[]>(`/reports/pareto${params}`),
   });
 
+  const [tapped, setTapped] = useState<number | null>(null); // a moment of the stop tapped on the timeline
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
@@ -84,6 +88,10 @@ export function MachinePanel({
   }, [onClose]);
 
   const span = Date.parse(to) - Date.parse(from) || 1;
+  // the stops of this machine still missing a reason: «Разметить N простоев» for those who may give reasons
+  const { data: me } = useMe();
+  const missing = machine.stops_without_reason;
+  const review = me?.menu.downtime && missing ? missing.count + missing.partial_count : 0;
   const reasons = (pareto.data ?? []).filter((r) => r.reason_id !== null).slice(0, 3);
   const { utilization, oee, parts, downtime_s, alarms } = machine;
   const open = machine.passport_code ? `/m/${machine.passport_code}` : null;
@@ -170,26 +178,50 @@ export function MachinePanel({
         <div className="mt-2">
           <QueryState query={timeline} skeleton={<SkeletonBlock className="h-8" />}>
             {(data) => (
-              <div className="relative h-8 overflow-hidden rounded bg-slate-800">
+              <div className="relative h-8 overflow-hidden rounded bg-slate-800" data-testid="panel-timeline">
                 {data.intervals.map((i, n) => {
-                  const left = ((Date.parse(i.start_ts) - Date.parse(from)) / span) * 100;
-                  const width = ((Date.parse(i.end_ts) - Date.parse(i.start_ts)) / span) * 100;
-                  return (
-                    <div
+                  const start = Date.parse(i.start_ts);
+                  const end = Date.parse(i.end_ts);
+                  const place = {
+                    left: `${((start - Date.parse(from)) / span) * 100}%`,
+                    width: `${Math.max(((end - start) / span) * 100, 0.15)}%`,
+                    backgroundColor: STATE_COLORS[i.state],
+                  };
+                  const label = `${stateLabel(i.state)} · ${duration((end - start) / 1000)}`;
+                  // a segment of a stop opens its card; running is just a colour
+                  return i.state === "RUN" ? (
+                    <div key={`${i.start_ts}:${n}`} className="absolute inset-y-0" title={label} style={place} />
+                  ) : (
+                    <button
                       key={`${i.start_ts}:${n}`}
-                      className="absolute inset-y-0"
-                      title={`${stateLabel(i.state)} · ${duration((Date.parse(i.end_ts) - Date.parse(i.start_ts)) / 1000)}`}
-                      style={{
-                        left: `${left}%`,
-                        width: `${Math.max(width, 0.15)}%`,
-                        backgroundColor: STATE_COLORS[i.state],
-                      }}
+                      type="button"
+                      className="absolute inset-y-0 focus-visible:z-10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
+                      title={label}
+                      aria-label={fill(t.episode.segment, {
+                        state: stateLabel(i.state),
+                        start: clockTime(i.start_ts, overview.period.timezone),
+                        length: duration((end - start) / 1000),
+                      })}
+                      style={place}
+                      data-state={i.state}
+                      data-start={i.start_ts}
+                      onClick={() => setTapped((start + end) / 2)}
                     />
                   );
                 })}
               </div>
             )}
           </QueryState>
+          {tapped !== null && (
+            <EpisodePopup
+              key={tapped}
+              machineId={machine.machine_id}
+              at={tapped}
+              timeZone={overview.period.timezone}
+              onClose={() => setTapped(null)}
+              className="mt-2 w-full"
+            />
+          )}
         </div>
         <div className="mt-1 flex justify-between text-xs text-slate-500">
           {edgeLabels(overview.period).map((label, i) => (
@@ -222,6 +254,14 @@ export function MachinePanel({
             )}
           </QueryState>
         </div>
+
+        {review && (
+          <ReviewLink
+            to={reviewPath(overview.period.key, overview.period.site_id, machine.area_id, machine.machine_id)}
+            stops={review}
+            className="mt-4 self-start"
+          />
+        )}
 
         <div className="mt-auto pt-6">
           {open && (

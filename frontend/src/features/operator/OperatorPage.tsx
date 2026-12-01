@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { api, type LastCycle, type Machine, type Reason } from "../../api/client";
 import { SHOPFLOOR, textOn } from "../../shared/contrast";
@@ -52,6 +52,7 @@ function lastCycleMetric(cycle: LastCycle | null): { value: string; hint?: strin
 const byUse = <T extends { uses?: number }>(items: T[]): T[] =>
   [...items].sort((a, b) => (b.uses ?? 0) - (a.uses ?? 0));
 const FREQUENT = 3; // one row: the picker and the buttons below it stay on the screen of a tablet
+const UNDO_MS = 10_000; // how long «Отменить» stays after a reason is chosen
 
 /** Reason buttons are neutral: their colour would mean nothing. Large text for gloves and distance. */
 function ReasonButton({ label, onClick, group = false }: { label: string; onClick: () => void; group?: boolean }) {
@@ -200,6 +201,13 @@ export function OperatorPage() {
   const [panel, setPanel] = useState<"none" | "reason" | "scrap" | "collision">("none");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  // the reason just chosen: «Причина: … · Отменить» for UNDO_MS, then it stays
+  const [undo, setUndo] = useState<{ id: number; name: string } | null>(null);
+  useEffect(() => {
+    if (!undo) return;
+    const timer = window.setTimeout(() => setUndo(null), UNDO_MS);
+    return () => window.clearTimeout(timer);
+  }, [undo]);
 
   const live = machines[machineId] ?? machine?.live ?? null;
   if (isError) return <p className="p-8 text-3xl">{t.operator.notFound}</p>;
@@ -214,15 +222,31 @@ export function OperatorPage() {
 
   const pickReason = async (reasonId: number) => {
     try {
-      await api("/annotations", {
+      const created = await api<{ id: number }>("/annotations", {
         method: "POST",
         body: { machine_id: machineId, start_ts: live.downtime_since ?? live.since, reason_id: reasonId },
       });
+      const all = (reasons ?? []).flatMap((group) => [group, ...(group.children ?? [])]);
+      setUndo({ id: created.id, name: all.find((r) => r.id === reasonId)?.name ?? "" });
       setNotice("");
       setPanel("none");
     } catch {
       // e.g. the stop has just ended and a new one began: the server takes the reason of the current stop only
       setNotice(t.operator.reasonFailed);
+    }
+  };
+  // «Отменить»: the reason just chosen is deleted, the screen asks for a reason again
+  const cancelReason = async () => {
+    if (!undo) return;
+    setBusy(true);
+    try {
+      await api(`/annotations/${undo.id}`, { method: "DELETE" });
+      setUndo(null);
+      setNotice(t.operator.reasonUndone);
+    } catch {
+      setNotice(t.operator.undoFailed);
+    } finally {
+      setBusy(false);
     }
   };
   const markCollision = async () => {
@@ -274,6 +298,20 @@ export function OperatorPage() {
       </section>
 
       {notice && <div className="rounded-xl bg-purple-800 px-5 py-3 text-2xl font-semibold">{notice}</div>}
+      {undo && (
+        <output
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl px-5 py-3"
+          style={filled(SHOPFLOOR.neutralDark)}
+          data-testid="reason-undo"
+        >
+          <span className="text-2xl font-semibold sm:text-3xl">
+            {t.operator.reasonSet}: {undo.name}
+          </span>
+          <button className={bigButton} style={filled(SHOPFLOOR.neutral)} disabled={busy} onClick={cancelReason}>
+            {t.operator.undo}
+          </button>
+        </output>
+      )}
       {panel === "scrap" ? (
         <ScrapPanel machineId={machineId} program={live.program} onDone={() => setPanel("none")} />
       ) : panel === "collision" ? (
@@ -297,7 +335,7 @@ export function OperatorPage() {
             </button>
           </div>
         </section>
-      ) : needsReason || panel === "reason" ? (
+      ) : (needsReason && !undo) || panel === "reason" ? (
         <ReasonPicker
           reasons={reasons ?? []}
           onPick={pickReason}

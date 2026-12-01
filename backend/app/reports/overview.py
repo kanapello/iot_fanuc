@@ -338,6 +338,7 @@ async def overview(
     alarms_now = Counter(e["machine_id"] for e in episodes_now)
     alarms_prev = Counter(e["machine_id"] for e in episodes_prev)
     links = await passport.codes(session, ids)
+    missing = downtime_review.by_machine(stops, min_downtime_s)
     per_machine = []
     below = []
     for machine in machines:
@@ -366,6 +367,8 @@ async def overview(
                     data.state_sum(layout.previous_elapsed, mid, DOWNTIME_STATES),
                 ),
                 "alarms": pair(alarms_now[machine["id"]], alarms_prev[machine["id"]]),
+                # its stops of the period still missing a reason, as the page «Простои» counts them
+                "stops_without_reason": missing.get(machine["id"], {"count": 0, "duration_s": 0.0, "partial_count": 0}),
             }
         )
         utilization = cur["utilization"]

@@ -58,3 +58,63 @@ export async function menuItems(page: Page): Promise<string[]> {
   await expect(menu(page).getByRole("link").first()).toBeVisible();
   return (await menu(page).getByRole("link").allInnerTexts()).map((text) => text.trim());
 }
+
+/** A stop without a reason (live state over the WebSocket) and reasons that this machine used in 7 days. */
+export async function stoppedMachine(page: Page): Promise<void> {
+  await page.routeWebSocket(/\/ws\/live/, (ws) => {
+    const since = new Date(Date.now() - 6 * 60_000).toISOString();
+    ws.send(
+      JSON.stringify({
+        type: "snapshot",
+        machines: [
+          {
+            machine_id: KIOSK.machineId,
+            code: "sim02",
+            name: "Фрезерный 02",
+            org_id: 1,
+            site_id: 1,
+            site_name: "",
+            area_id: KIOSK.areaId,
+            area_name: "",
+            state: "STOP",
+            since,
+            downtime_since: since,
+            reason: null,
+            setup_active: false,
+            program: "O1234",
+            mode: "MEM",
+            spindle_load: null,
+            part_count: 10,
+            last_ts: since,
+            shift: null,
+            last_cycle: null,
+          },
+        ],
+      }),
+    );
+  }); // fmt: skip
+  const reason = (id: number, parent: number | null, name: string, color: string, uses: number) => ({
+    id,
+    parent_id: parent,
+    code: `R${id}`,
+    name,
+    category: "unplanned",
+    color,
+    uses,
+  }); // fmt: skip
+  await page.route(/\/api\/v1\/reasons/, (route) =>
+    route.fulfill({
+      json: [
+        {
+          ...reason(1, null, "Организационные", "#f59e0b", 1),
+          children: [reason(10, 1, "Нет заготовок", "#f59e0b", 1), reason(11, 1, "Нет оператора", "#fb923c", 0)],
+        },
+        {
+          ...reason(2, null, "Технические", "#ef4444", 7),
+          children: [reason(20, 2, "Поломка станка", "#ef4444", 2), reason(21, 2, "Замена инструмента", "#f87171", 5)],
+        },
+        { ...reason(3, null, "Плановые", "#3b82f6", 0), children: [reason(30, 3, "Переналадка", "#3b82f6", 0)] },
+      ],
+    }),
+  ); // fmt: skip
+}

@@ -313,6 +313,17 @@ def foreign_calls(w: World) -> dict[tuple[str, str], list[Call]]:
                 json={"episodes": [{"machine_id": m, "start_ts": FROM}], "reason_id": w.b.unplanned_reason_id},
             ),
         ],
+        ("DELETE", "/downtime/annotations"): [
+            Call("/downtime/annotations", "hidden", params={"machine_id": m, "from": FROM})
+        ],
+        # a tapped moment inside the stop of organization A's machine
+        ("GET", "/downtime/episode"): [
+            Call(
+                "/downtime/episode",
+                "hidden",
+                params={"machine_id": m, "at": (T0 + timedelta(seconds=1000)).isoformat()},
+            )
+        ],
         ("POST", "/scrap"): [Call("/scrap", "hidden", json={"machine_id": m, "qty": 1})],
         ("GET", "/admin/{name}"): [
             *[Call(f"/admin/{name}", "clean") for name in crud_rows],
@@ -721,6 +732,43 @@ async def test_reasons_of_past_stops_by_role(world: World, session_factory: Fact
         assert (await http.post("/annotations", json=single)).status_code == 403
     async with client(world.tokens["master_a1"]) as http:  # a master also through the screen's route
         assert (await http.post("/annotations", json=single)).status_code == 201
+
+
+async def test_actions_on_a_stop_of_a_timeline_by_role(world: World, session_factory: Factory) -> None:
+    """The card of a tapped stop is read with analytics; «Снять» needs downtime.review; the operator screen
+    may undo a reason of the current stop only (ADR 0016)."""
+    m1 = world.a1.machine_id
+    inside = {"machine_id": m1, "at": (T0 + timedelta(seconds=1000)).isoformat()}
+    span = {"machine_id": m1, "from": (T0 + timedelta(seconds=900)).isoformat()}
+    for who, card, clear in (
+        ("master_a1", 200, 204),
+        ("engineer_a1", 200, 204),
+        ("service", 200, 204),
+        ("admin_a", 200, 204),
+        ("operator_a1", 403, 403),
+        ("kiosk_a", 403, 403),
+        ("display_a", 403, 403),
+    ):
+        async with client(world.tokens[who]) as http:
+            assert (await http.get("/downtime/episode", params=inside)).status_code == card, who
+            assert (await http.delete("/downtime/annotations", params=span)).status_code == clear, who
+
+    reason = world.a1.unplanned_reason_id
+    async with session_factory() as session:
+        state = await timeline.current_state(session, m1)
+    assert state is not None and state["downtime_since"] is not None
+    async with client(world.tokens["kiosk_a"]) as http:  # «Отменить» on the operator screen
+        current = {"machine_id": m1, "start_ts": state["downtime_since"].isoformat(), "reason_id": reason}
+        created = (await http.post("/annotations", json=current)).json()["id"]
+        assert (await http.delete(f"/annotations/{created}")).status_code == 204
+        assert (await http.delete(f"/annotations/{created}")).status_code == 404
+    async with session_factory() as session, session.begin():  # a reason of a past stop
+        past = await journal.add_annotation(session, m1, T0 + timedelta(seconds=900), None, reason, None, None)
+    for who in ("kiosk_a", "operator_a1", "engineer_a1"):
+        async with client(world.tokens[who]) as http:
+            assert (await http.delete(f"/annotations/{past}")).status_code == 403, who
+    async with client(world.tokens["master_a1"]) as http:  # journal.edit: any of the area
+        assert (await http.delete(f"/annotations/{past}")).status_code == 204
 
 
 async def test_roles_are_granted_only_inside_the_own_organization(world: World) -> None:

@@ -401,11 +401,20 @@ async def create_annotation(body: AnnotationIn, scope: CurrentScope, session: Se
 
 @router.delete("/annotations/{annotation_id}", tags=["operator"], status_code=status.HTTP_204_NO_CONTENT)
 async def delete_annotation(annotation_id: int, scope: CurrentScope, session: Session) -> None:
-    machine_id = await journal.annotation_machine(session, annotation_id)
-    if machine_id is None:
+    """Delete a reason. A master or administrator (``journal.edit``) any of their machines; the operator screen
+    (``operator.input``) a reason of the current stop only — «Отменить» right after choosing it (ADR 0016)."""
+    found = await journal.get_annotation(session, annotation_id)
+    if found is None:
         raise NOT_FOUND
-    require_machine(scope, machine_id, JOURNAL_EDIT)
-    await journal.delete_annotation(session, annotation_id, scope.machine_ids(JOURNAL_EDIT))
+    machine_id = found["machine_id"]
+    require_machine(scope, machine_id)  # outside the scope: 404
+    if not scope.can_machine(JOURNAL_EDIT, machine_id):
+        if not scope.can_machine(OPERATOR_INPUT, machine_id):
+            raise FORBIDDEN
+        latest = await timeline.latest_downtime_start(session, machine_id)
+        if latest is None or found["start_ts"] < latest - CURRENT_DOWNTIME_TOLERANCE:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "only a reason of the current stop")
+    await journal.delete_annotation(session, annotation_id, [machine_id])
 
 
 class ScrapIn(BaseModel):

@@ -1,5 +1,9 @@
 import type { Forms } from "./format";
 
+/** A text with places: fill("Причина для {stops}", { stops: "2 простоев" }). */
+export const fill = (text: string, values: Record<string, string>): string =>
+  Object.entries(values).reduce((result, [key, value]) => result.replaceAll(`{${key}}`, value), text);
+
 // UI texts (ru). Components take strings from here, not from literals.
 export const t = {
   app: { title: "Мониторинг станков" },
@@ -143,7 +147,7 @@ export const t = {
     fromLength: "от {min}",
     partly: "ещё {n} размечены частично — {time} без причины",
     partlyOne: "ещё {n} размечен частично — {time} без причины",
-    review: "Разметить",
+    review: "Разметить {stops}",
     shortStops: { STOP: "короткие простои", ALARM: "короткие аварии" } as Record<string, string>,
     alsoWithoutReason: "Ещё без причины",
     noDowntime: "простоев нет",
@@ -197,6 +201,9 @@ export const t = {
     parts: "Детали смены",
     reasonSet: "Причина",
     reasonFailed: "Причина не сохранена. Проверьте связь и выберите причину ещё раз.",
+    undo: "Отменить",
+    reasonUndone: "Причина отменена — выберите верную",
+    undoFailed: "Не удалось отменить причину. Измените её кнопкой «Изменить причину».",
     changeReason: "Изменить причину",
     setReason: "Указать причину",
     scrap: "Брак",
@@ -250,6 +257,25 @@ export const t = {
     emptyHint: "За период нет простоев от {min}. Уменьшите длительность или выберите другой период.",
     noReasons: "У площадки нет причин простоя",
     noReasonsHint: "Добавьте причины в админке: «Справочники» → «Причины простоя».",
+  },
+  // the card of a stop tapped on a timeline (shared/EpisodePopup.tsx)
+  episode: {
+    title: "Простой",
+    start: "Начало",
+    length: "Длительность",
+    reason: "Причина",
+    none: "без причины",
+    partial: "частично: {time} без причины",
+    by: "{who}, {when}",
+    going: "идёт",
+    give: "Указать причину",
+    change: "Изменить",
+    remove: "Снять",
+    removing: "Снимаем…",
+    removeFailed: "Не удалось снять причину",
+    close: "Закрыть",
+    running: "В это время станок работал.",
+    segment: "{state}, {start}, {length}: открыть карточку",
   },
   analytics: {
     noShift: "Смена не найдена",

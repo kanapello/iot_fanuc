@@ -403,3 +403,93 @@ async def test_pareto_and_stops_agree_on_time_without_a_reason(line: Line, sessi
     listed = review.unexplained_in(rows, 0, at(0), line.now)
     assert listed[STOP] == pytest.approx(by_state[STOP]) and listed[ALARM] == pytest.approx(by_state[ALARM])
     assert listed[IDLE] == pytest.approx(by_state[IDLE] - 100)  # all IDLE but the pause of 100 s
+
+
+# ---------------------------------------------------------------- actions on a timeline (feat/downtime-actions)
+
+
+async def test_the_card_of_a_tapped_moment_is_its_episode(line: Line, client: httpx.AsyncClient) -> None:
+    """A tap on a timeline: the episode of that moment by the same grouping — the IDLE part of a stop gives the
+    whole stop, a pause is an episode of its own, RUN is none."""
+    m, at = line.machine["id"], line.at
+
+    async def card(seconds: float) -> httpx.Response:
+        return await client.get("/downtime/episode", params={"machine_id": m, "at": at(seconds).isoformat()})
+
+    def span(found: dict[str, Any]) -> tuple[Any, ...]:
+        end = found["end_ts"]
+        return (found["state"], datetime.fromisoformat(found["start_ts"]), end and datetime.fromisoformat(end))
+
+    stop = (await card(650)).json()  # inside the first 2 minutes of the stop
+    assert (*span(stop), stop["status"]) == (STOP, at(600), at(1500), "none")
+    pause = (await card(3050)).json()
+    assert span(pause) == (IDLE, at(3000), at(3100))
+    assert (await card(100)).status_code == 404  # running
+    current = (await card((line.now - line.t0).total_seconds() - 30)).json()
+    assert (current["state"], current["open"]) == (STOP, True)
+
+    body = {
+        "episodes": [{"machine_id": m, "start_ts": stop["start_ts"], "end_ts": stop["end_ts"]}],
+        "reason_id": line.seed.unplanned_reason_id,
+    }
+    assert (await client.post("/downtime/annotations", json=body)).status_code == 201
+    given = (await card(1000)).json()
+    assert (given["status"], given["reason"]["name"]) == ("full", "torg no material")
+
+
+async def test_a_reason_is_taken_off_one_stop_only(
+    line: Line, session_factory: Factory, client: httpx.AsyncClient
+) -> None:
+    """«Снять»: the reason leaves the span of the stop; what the same annotation covered outside it stays."""
+    m, at, seed = line.machine["id"], line.at, line.seed
+    async with session_factory() as session, session.begin():
+        await journal.add_annotation(session, m, at(500), at(2460), seed.unplanned_reason_id, None, None, "old")
+        await journal.add_annotation(session, m, at(4500), None, seed.planned_reason_id, None, None, "kiosk")
+
+    async def status(seconds: float) -> str:
+        found = await client.get("/downtime/episode", params={"machine_id": m, "at": at(seconds).isoformat()})
+        return str(found.json()["status"])
+
+    assert (await status(1000), await status(2200), await status(4600)) == ("full", "full", "full")
+    span = {"machine_id": m, "from": at(600).isoformat(), "to": at(1500).isoformat()}
+    assert (await client.delete("/downtime/annotations", params=span)).status_code == 204
+    assert (await status(1000), await status(2200)) == ("none", "full")  # the alarm keeps it
+    # the current stop: without "to" — until the machine runs again
+    assert (
+        await client.delete("/downtime/annotations", params={"machine_id": m, "from": at(4500).isoformat()})
+    ).status_code == 204
+    assert await status(4600) == "none"
+    backwards = {**span, "to": at(500).isoformat()}
+    assert (await client.delete("/downtime/annotations", params=backwards)).status_code == 422
+    async with session_factory() as session:
+        rows = await session.execute(
+            text("SELECT start_ts, end_ts FROM downtime_annotations WHERE machine_id = :m ORDER BY start_ts"), {"m": m}
+        )
+        assert [tuple(r) for r in rows] == [(at(500), at(600)), (at(1500), at(2460))]
+
+
+async def test_the_side_panel_counts_the_stops_of_its_machine(
+    line: Line, session_factory: Factory, client: httpx.AsyncClient
+) -> None:
+    other = await second_machine(session_factory, line.seed, line.now)
+    half = {
+        "machine_id": line.machine["id"],
+        "start_ts": line.at(2100).isoformat(),
+        "end_ts": line.at(2280).isoformat(),
+    }
+    body = {"episodes": [half], "reason_id": line.seed.unplanned_reason_id}
+    assert (await client.post("/downtime/annotations", json=body)).status_code == 201
+    overview = (await client.get("/overview", params={"site_id": line.seed.site_id, "period": "7d"})).json()
+    for row in overview["machines"]:
+        page = (
+            await client.get(
+                "/downtime/episodes",
+                params={"machine_id": row["machine_id"], "period": "7d", "unexplained_only": True},
+            )
+        ).json()
+        counted = row["stops_without_reason"]
+        assert counted["count"] == page["summary"]["unexplained"]["count"], row["name"]
+        assert counted["partial_count"] == page["summary"]["partial"]["count"], row["name"]
+    found = {row["machine_id"]: row["stops_without_reason"] for row in overview["machines"]}
+    assert (found[line.machine["id"]]["count"], found[line.machine["id"]]["partial_count"]) == (2, 1)
+    assert (found[other["id"]]["count"], found[other["id"]]["partial_count"]) == (3, 0)

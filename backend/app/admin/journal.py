@@ -192,6 +192,23 @@ async def annotation_machine(session: AsyncSession, annotation_id: int) -> int |
     return result.scalar_one_or_none()
 
 
+async def get_annotation(session: AsyncSession, annotation_id: int) -> dict[str, Any] | None:
+    """Machine and span of an annotation (who may delete it depends on what it covers)."""
+    row = (
+        await session.execute(
+            text("SELECT machine_id, start_ts, end_ts FROM downtime_annotations WHERE id = :id"), {"id": annotation_id}
+        )
+    ).first()
+    return dict(row._mapping) if row else None
+
+
+async def clear_span(session: AsyncSession, span: Span) -> None:
+    """Take the reason off a span («Снять» on a stop): the annotations covering it are cut at its borders, split
+    around it or deleted — what lies outside the span keeps its reason."""
+    await _clear(session, span)
+    await mark_oee_dirty(session, {span.machine_id: span.start})
+
+
 async def list_annotations(
     session: AsyncSession, machine_ids: Collection[int], start: datetime, end: datetime
 ) -> list[dict[str, Any]]:

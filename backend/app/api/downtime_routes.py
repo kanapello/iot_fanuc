@@ -26,7 +26,7 @@ from app.api.deps import (
     time_range,
     who,
 )
-from app.core.access import DOWNTIME_REVIEW
+from app.core.access import ANALYTICS_VIEW, DOWNTIME_REVIEW
 from app.reports import downtime as downtime_review
 from app.reports import overview as overview_report
 
@@ -116,3 +116,37 @@ async def annotate_episodes(body: BatchIn, scope: CurrentScope, session: Session
     except journal.ForeignReasonError as exc:
         raise _bad_input("unknown reason") from exc
     return {"ids": ids, "count": len(ids)}
+
+
+@router.get("/downtime/episode", tags=["downtime"])
+async def get_episode(
+    machine_id: int,
+    at: datetime,
+    scope: CurrentScope,
+    session: Session,
+) -> dict[str, Any]:
+    """The episode a moment of a timeline belongs to (a tapped segment): any state but RUN, grouped as
+    everywhere (STOP with the IDLE it grew from); its reason, who gave it and when. 404 while the machine ran."""
+    require_machine(scope, machine_id, ANALYTICS_VIEW)
+    (machine,) = await admin.list_machines(session, [machine_id], active_only=False)
+    found = await downtime_review.episode_at(session, machine, as_utc(at), datetime.now(UTC))
+    if found is None:
+        raise NOT_FOUND
+    return found
+
+
+@router.delete("/downtime/annotations", tags=["downtime"], status_code=status.HTTP_204_NO_CONTENT)
+async def clear_episode(
+    machine_id: int,
+    scope: CurrentScope,
+    session: Session,
+    start: Annotated[datetime, Query(alias="from")],
+    end: Annotated[datetime | None, Query(alias="to")] = None,
+) -> None:
+    """Take the reason off a span of a machine («Снять» on a stop): reasons covering it are cut at its borders,
+    what lies outside keeps its reason. Without ``to``: until the machine runs again, as an open reason."""
+    require_machine(scope, machine_id, DOWNTIME_REVIEW)
+    begin, finish = as_utc(start), as_utc(end) if end else None
+    if finish is not None and finish <= begin:
+        raise _bad_input("'to' must be after 'from'")
+    await journal.clear_span(session, journal.Span(machine_id, begin, finish))

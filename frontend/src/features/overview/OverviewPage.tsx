@@ -7,7 +7,7 @@ import { useShellNode } from "../../shared/Shell";
 import { useMe } from "../../shared/session";
 import { useLive, useLiveLost } from "../../shared/useLive";
 import { usePhone } from "../../shared/useMedia";
-import { BelowUsualCard, DowntimeCard, MachinesNowCard, OutputCard, SlowCyclesCard } from "./blocks";
+import { BelowUsualCard, DowntimeCard, MachinesNowCard, OutputCard, reviewPath, SlowCyclesCard } from "./blocks";
 import { KpiCard, KpiChart, KpiTile } from "./KpiCard";
 import { MachinePanel } from "./MachinePanel";
 import { periodLabel, updatedLabel } from "./period";
@@ -167,7 +167,10 @@ export function OverviewPage() {
               <QueryState query={machines} skeleton={<SkeletonBlock className="h-56 rounded-xl" />}>
                 {(all) => <MachinesNowCard machines={inScope(all)} live={live} onPick={setPicked} />}
               </QueryState>
-              <DowntimeCard downtime={data.downtime} review={me?.menu.downtime ? `/downtime?period=${period}` : null} />
+              <DowntimeCard
+                downtime={data.downtime}
+                review={me?.menu.downtime && siteId !== null ? reviewPath(period, siteId, areaId) : null}
+              />
             </div>
             <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
               <BelowUsualCard data={data} onPick={setPicked} />
